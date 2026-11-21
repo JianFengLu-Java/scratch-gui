@@ -15,6 +15,7 @@ import {
     findVmTarget,
     getSelectedTarget
 } from '../lib/planet-collaboration-targets';
+import {applyRemoteCostumes} from '../lib/planet-remote-costumes';
 import {isPlanetProjectRoute} from '../lib/planet-project-loader';
 import {COSTUMES_TAB_INDEX} from '../reducers/editor-tab';
 import {getIsShowingProject} from '../reducers/project-state';
@@ -63,7 +64,8 @@ class PlanetCollaborationManager extends React.Component {
     componentDidUpdate (prevProps) {
         if (String(prevProps.projectId) !== String(this.props.projectId)) this.disconnect();
         this.ensureConnection();
-        if (!this.applyingRemote && prevProps.editingTargetKey !== this.props.editingTargetKey) {
+        if (!this.applyingRemote && (prevProps.editingTargetKey !== this.props.editingTargetKey ||
+            prevProps.editingTargetName !== this.props.editingTargetName)) {
             this.syncRoleLock();
         }
     }
@@ -90,7 +92,7 @@ class PlanetCollaborationManager extends React.Component {
             this.props.projectId && String(this.props.projectId) !== '0';
     }
     ensureConnection () {
-        if (!this.active() || this.collaboration || this.connecting) return;
+        if (!this.active() || this.collaboration || this.connecting || this.reconnectTimer) return;
         this.connecting = true;
         const collaboration = new PlanetYjsCollaboration({
             projectId: this.props.projectId,
@@ -113,6 +115,11 @@ class PlanetCollaborationManager extends React.Component {
     disconnect (resetStatus = true) {
         clearTimeout(this.publishTimer);
         clearTimeout(this.remoteApplyTimer);
+        if (resetStatus) {
+            clearTimeout(this.reconnectTimer);
+            this.reconnectTimer = null;
+            this.reconnectDelay = 1000;
+        }
         this.pendingRemoteProject = null;
         if (this.collaboration) this.collaboration.destroy();
         this.collaboration = null;
@@ -233,7 +240,7 @@ class PlanetCollaborationManager extends React.Component {
     async applyPendingRemoteProject () {
         this.remoteApplyTimer = null;
         if (!this.active() || !this.pendingRemoteProject) return;
-        if (this.applyingRemote || this.localPointerActive || this.localPublishInFlight ||
+        if (this.preparingRemote || this.applyingRemote || this.localPointerActive || this.localPublishInFlight ||
             Date.now() < (this.localActivityUntil || 0)) {
             this.scheduleRemoteProject();
             return;
@@ -241,20 +248,45 @@ class PlanetCollaborationManager extends React.Component {
         const remoteProject = this.pendingRemoteProject;
         this.pendingRemoteProject = null;
         if ((this.lastLocalChangeAt || 0) > remoteProject.receivedAt) return;
-        this.applyingRemote = true;
-        clearTimeout(this.publishTimer);
-        emitPlanetCollaborationStatus({status: 'applying'});
+        const connection = this.collaboration;
+        const canApply = () => this.mounted && this.collaboration === connection && !this.pendingRemoteProject &&
+            !this.localPointerActive && (this.lastLocalChangeAt || 0) <= remoteProject.receivedAt;
+        this.preparingRemote = true;
         try {
             const snapshot = remoteProject.snapshot;
-            const data = snapshot.buffer.slice(snapshot.byteOffset, snapshot.byteOffset + snapshot.byteLength);
-            const editingTargetKey = this.props.editingTargetKey;
-            this.suppressLocalEventsUntil = Date.now() + REMOTE_EVENT_SUPPRESSION_MS;
-            await this.props.vm.loadProject(data);
-            const targetMatch = findVmTarget(this.props.vm.runtime.targets, editingTargetKey);
-            if (targetMatch) {
-                this.props.vm.setEditingTarget(targetMatch.target.id);
-                if (targetMatch.costumeIndex !== null) {
-                    targetMatch.target.setCostume(targetMatch.costumeIndex);
+            const {vm} = this.props;
+            let updatedCostumes = false;
+            try {
+                updatedCostumes = await applyRemoteCostumes(vm, snapshot, remoteProject.targetId,
+                    this.props.editingCostumes, canApply);
+            } catch {
+                // Older snapshot formats go through the standard VM project loader.
+            }
+            if (!canApply()) {
+                if (this.collaboration === connection && !this.pendingRemoteProject && this.localPointerActive &&
+                    (this.lastLocalChangeAt || 0) <= remoteProject.receivedAt) this.pendingRemoteProject = remoteProject;
+                return;
+            }
+            if (!updatedCostumes) {
+                this.applyingRemote = true;
+                clearTimeout(this.publishTimer);
+                emitPlanetCollaborationStatus({status: 'applying'});
+                const data = snapshot.buffer.slice(snapshot.byteOffset, snapshot.byteOffset + snapshot.byteLength);
+                const {editingTargetKey} = this.props;
+                const previous = vm.editingTarget;
+                const index = this.props.editingCostumes && previous ? previous.currentCostume : -1;
+                const costume = index >= 0 && previous.getCostumes()[index];
+                this.suppressLocalEventsUntil = Date.now() + REMOTE_EVENT_SUPPRESSION_MS;
+                await this.props.vm.loadProject(data);
+                const target = findVmTarget(vm.runtime.targets, editingTargetKey);
+                if (target) {
+                    if (costume) {
+                        const costumes = target.getCostumes();
+                        const named = costumes.findIndex(candidate => candidate.name === costume.name);
+                        if (costumes.length) target.setCostume(named >= 0 ? named : Math.min(index, costumes.length - 1));
+                    }
+                    vm.setEditingTarget(target.id);
+                    if (costume) vm.emitTargetsUpdate(false);
                 }
             }
             this.lastAppliedRevision = remoteProject.revision;
@@ -264,8 +296,12 @@ class PlanetCollaborationManager extends React.Component {
         } catch (error) {
             emitPlanetCollaborationStatus({status: 'error', message: '协作内容同步失败'});
         } finally {
-            this.applyingRemote = false;
-            this.suppressLocalEventsUntil = Date.now() + REMOTE_EVENT_SUPPRESSION_MS;
+            this.preparingRemote = false;
+            if (this.applyingRemote) {
+                this.applyingRemote = false;
+                this.syncRoleLock();
+                this.suppressLocalEventsUntil = Date.now() + REMOTE_EVENT_SUPPRESSION_MS;
+            }
             if (this.pendingRemoteProject) this.scheduleRemoteProject();
         }
     }
@@ -275,6 +311,7 @@ class PlanetCollaborationManager extends React.Component {
 }
 
 PlanetCollaborationManager.propTypes = {
+    editingCostumes: PropTypes.bool,
     editingTargetKey: PropTypes.string,
     editingTargetName: PropTypes.string,
     isShowingProject: PropTypes.bool,
@@ -284,11 +321,9 @@ PlanetCollaborationManager.propTypes = {
 
 const mapStateToProps = state => {
     const targets = state.scratchGui.targets;
-    const selected = getSelectedTarget(
-        targets,
-        state.scratchGui.editorTab.activeTabIndex === COSTUMES_TAB_INDEX
-    );
+    const selected = getSelectedTarget(targets);
     return {
+        editingCostumes: state.scratchGui.editorTab.activeTabIndex === COSTUMES_TAB_INDEX,
         editingTargetKey: selected && selected.targetId,
         editingTargetName: selected && selected.targetName,
         isShowingProject: getIsShowingProject(state.scratchGui.projectState.loadingState)

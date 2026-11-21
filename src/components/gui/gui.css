@@ -3,140 +3,166 @@
 @import "../../css/z-index.css";
 
 .page-wrapper {
+    --panel-inset: 4px;
+    --panel-radius: 6px;
     height: 100%;
     display: flex;
     flex-direction: column;
 }
 
 .body-wrapper {
-    flex-grow: 1;
-    background-color: $ui-primary;
+    display: flex;
+    flex: 1;
+    min-height: 0;
+    background: $ui-primary;
 }
 
-.body-wrapper * {
-    box-sizing: border-box;
-}
+.body-wrapper * { box-sizing: border-box; }
 
 .flex-wrapper {
     display: flex;
-
-    /*
-        Make 2 columns:
-        a) for the blocks + workspace panes, and
-        b) for combined stage menu + stage + sprite/stage selectors
-    */
-    flex-direction: row;
-    height: 100%;
-
-    /*
-        Stop scrollbar popping in and out from scratch-blocks border issue
-        https://github.com/LLK/scratch-gui/issues/318
-        TW: and also fix double horizontal scrollbar at some screen sizes in paint editor
-    */
+    flex: 1;
+    min-height: 0;
     overflow: hidden;
 }
 
 .editor-wrapper {
-    /*
-        This is carefully balanced--  the minimum width at which the GUI will be displayed is 1024px.
-        At that size, the stage pane is 408px wide, with $space of padding to each side.
-        However, we must also add the border width to the stage pane. All-in-all, the stage pane's final width is
-        408px + ($space + $stage-standard-border-width * 2) (one border & padding per left/right side).
-
-        @todo This is in place to prevent "doubling up" of horizontal scrollbars in narrow windows, but there are likely
-        much better ways to solve that (e.g. undo #2124, remove this flex-basis entirely). However, they run their own
-        risks of breaking things, so let's just leave this as-is for the time being.
-    */
-    flex-basis: calc(1024px - 408px - (($space + $stage-standard-border-width) * 2));
-    flex-grow: 1;
-    flex-shrink: 0;
-    min-height: 0;
-    position: relative;
-
     display: flex;
-    flex-direction: column;
-}
-
-.tab-list {
-    height: $stage-menu-height;
-    width: 250px; /* Match width of the toolbox */
-    display: flex;
-    align-items: center;
-    gap: 0.25rem;
-    flex-shrink: 0;
-    padding: 0.375rem 0.5rem !important;
-
-    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-    font-weight: 500;
-    font-size: 0.75rem;
-
-    /* Overrides for react-tabs styling */
-    margin: 0 !important;
-    border-bottom: 0 !important;
-
-    background: var(--tw-dialog-background);
-    color: var(--tw-dialog-foreground);
-}
-
-.tab {
-    flex-grow: 1;
+    flex: 1;
     min-width: 0;
-    height: 2rem;
+    min-height: 0;
+    padding-block: 2px;
+    padding-inline-start: 2px;
+}
+
+.editor-shell {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    padding-bottom: var(--panel-inset);
+    border-radius: 10px;
+    background: var(--tw-tab-rail);
+}
+
+.editor-content {
+    position: relative;
+    display: flex;
+    flex: 1;
+    flex-direction: column;
+    min-width: 0;
+    min-height: 0;
+    margin-inline: var(--panel-inset);
+    padding: 1px;
+    border-radius: var(--panel-radius);
+    background: var(--tw-tab-surface);
+    overflow: hidden;
+}
+
+@media (min-width: 1024px) {
+    .asset-workspace {
+        padding-bottom: 68px;
+    }
+    .asset-workspace > [data-editor-dock] { bottom: 2px; }
+}
+
+.editor-header {
+    container: editor-header / inline-size;
+    position: relative;
+    z-index: $z-index-menu-bar;
+    display: flex;
+    flex-wrap: nowrap;
+    align-items: stretch;
+    flex: none;
+    min-height: 44px;
+}
+
+.editor-header .tab-list {
+    position: relative;
+    display: flex;
+    align-self: stretch;
+    align-items: flex-end;
+    flex: none;
+    gap: 2px;
+    width: auto;
+    height: 44px;
+    margin: 0 !important;
+    padding: 0 var(--panel-inset) !important;
+    padding-inline-start: calc(var(--panel-inset) + 6px) !important;
+    border: 0 !important;
+    font: 500 .875rem system-ui, sans-serif;
+}
+
+.tab-list, .tab-list * { box-sizing: border-box; }
+
+.morphing-surface {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 100%;
+    list-style: none;
+    pointer-events: none;
+    fill: var(--tw-tab-surface);
+}
+
+.tab-list .tab {
+    position: relative;
+    z-index: 1;
+    display: flex;
+    flex: none;
+    align-items: center;
+    gap: .45rem;
+    min-width: 0;
+    height: calc(100% - 7px);
     margin: 0;
     bottom: auto;
-
-    border: 1px solid transparent;
-    border-radius: 0.375rem;
-
-    padding: 0 0.625rem;
-    font-size: 0.75rem;
-
-    background-color: transparent;
-    color: var(--tw-dialog-muted-foreground);
-
-    display: flex;
-    justify-content: center;
-    align-items: center;
-    gap: 0.375rem;
-
-    user-select: none;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 15px 15px 0 0;
+    background: transparent;
+    color: var(--tw-tab-muted-foreground);
+    font: inherit;
+    text-align: start;
     white-space: nowrap;
-    transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
+    user-select: none;
+    cursor: pointer;
 }
 
-.tab:hover {
-    background-color: var(--tw-dialog-accent);
-    color: var(--tw-dialog-accent-foreground);
+.tab-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
 }
 
-.tab.is-selected {
-    border-color: var(--tw-dialog-border);
-    color: var(--tw-dialog-foreground);
-    background-color: var(--tw-dialog-background);
-    box-shadow: 0 1px 2px var(--tw-dialog-shadow);
+.tab-list .tab::before {
+    content: '';
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 4px;
+    border-radius: 10px;
 }
 
-.tab svg {
+@media (hover: hover) {
+    .tab-list .tab:not(.is-selected):hover { color: var(--tw-topbar-foreground); }
+    .tab-list .tab:not(.is-selected):hover::before { background: var(--tw-tab-hover); }
+}
+
+.tab-list .tab.is-selected { color: var(--tw-topbar-foreground); }
+.tab-list .tab:focus { box-shadow: none; }
+.tab-list .tab:focus-visible {
+    outline: 2px solid currentColor;
+    outline-offset: -4px;
+}
+.tab-list .tab:after { display: none; }
+@media (forced-colors: active) {
+    .tab-list .tab.is-selected { border-top: 3px solid Highlight; }
+}
+.tab .tab-illustration {
+    display: block;
     flex: none;
-    width: 1rem;
-    height: 1rem;
-    stroke-width: 2;
-}
-
-/* Tab style overrides from react-tabs */
-.tab.is-selected:after {
-    display: none;
-}
-
-.tab.is-selected:focus {
-    outline: 2px solid var(--tw-dialog-ring);
-    outline-offset: -2px;
-    border-color: var(--tw-dialog-border);
-    box-shadow: 0 1px 2px var(--tw-dialog-shadow);
-}
-
-.tab.is-selected:focus:after {
-    display: none;
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
 }
 
 /* Body of the tabs */
@@ -164,6 +190,40 @@
     min-height: 0;
     position: relative;
 }
+
+.stage-divider {
+    display: flex;
+    flex: 0 0 12px;
+    align-items: center;
+    justify-content: center;
+    align-self: stretch;
+    touch-action: none;
+    user-select: none;
+    cursor: col-resize;
+    outline: none;
+}
+
+.stage-divider::before {
+    content: '';
+    width: 3px;
+    height: 36px;
+    border-radius: 3px;
+    background: var(--tw-tab-muted-foreground);
+    opacity: .45;
+}
+
+@media (hover: hover) and (pointer: fine) {
+    .stage-divider:hover::before { opacity: .85; }
+}
+
+.stage-divider:active::before,
+.stage-divider:focus-visible::before {
+    background: var(--tw-dialog-ring);
+    opacity: 1;
+}
+
+.stage-divider:focus-visible::before { outline: 2px solid currentColor; outline-offset: 2px; }
+:global(.sa-stage-hidden) .stage-divider { display: none; }
 
 .stage-and-target-wrapper {
     /*
@@ -215,12 +275,6 @@
     left: 1.25rem;
 }
 
-/* Menu */
-
-.menu-bar-position {
-    position: relative;
-    z-index: $z-index-menu-bar;
-}
 /* Alerts */
 
 .alerts-container {
@@ -260,10 +314,9 @@
 }
 
 .mobile-layout {
+    --panel-inset: 3px;
+    --panel-radius: 5px;
     --tw-mobile-dock-height: 64px;
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) 124px;
-    grid-template-rows: 44px minmax(0, 1fr);
     width: 100%;
     height: 100dvh;
     overflow: hidden;
@@ -282,71 +335,37 @@
 
 .mobile-layout[data-read-only="true"] { --tw-mobile-dock-height: 0px; }
 
-.mobile-layout .menu-bar-position {
-    grid-column: 1;
-    grid-row: 1;
-    width: 100%;
-    min-width: 0;
-    height: 44px;
+.mobile-layout .editor-shell {
+    border-radius: 8px;
 }
 
-.mobile-layout .body-wrapper,
-.mobile-layout .flex-wrapper,
-.mobile-layout .editor-wrapper,
-.mobile-layout .tabs {
-    display: contents;
-}
+.mobile-layout .editor-wrapper { padding: 1px; }
 
 .mobile-layout .tab-list {
-    grid-column: 2;
-    grid-row: 1;
-    position: relative;
-    z-index: $z-index-menu-bar;
-    align-self: center;
-    width: auto;
-    height: 32px;
-    margin-inline-end: 4px !important;
-    padding: 1px 2px !important;
-    gap: 0;
-    border: 1px solid var(--tw-topbar-border) !important;
-    border-radius: 7px;
-    background: var(--tw-topbar-muted);
+    gap: 1px;
+    font-size: .8125rem;
 }
 
-.mobile-layout .tab {
-    flex: 0 0 28px;
-    width: 28px;
-    height: 28px;
-    padding: 0;
-    border: 1px solid transparent;
-    border-radius: 5px;
-    box-shadow: none;
+.mobile-layout .tab-list .tab {
+    height: calc(100% - 4px);
+    gap: 5px;
+    justify-content: center;
+    padding: 0 7px;
 }
-
-.mobile-layout .tab.is-selected {
-    border-color: var(--tw-topbar-border);
-    background: var(--tw-topbar-background);
-    box-shadow: 0 1px 2px var(--tw-topbar-shadow);
+.mobile-layout .tab-illustration { width: 20px; height: 20px; }
+@container editor-header (max-width: 620px) {
+    .tab-list .tab > span {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        clip-path: inset(50%);
+    }
+    .editor-header .tab-list .tab { width: 34px; padding: 0; justify-content: center; }
 }
-
-.mobile-layout .tab svg { width: 14px; height: 14px; }
-
-.mobile-layout .tab-label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
+@container editor-header (max-width: 400px) {
+    .editor-header .tab-list .tab { width: 32px; }
 }
-
-.mobile-layout .tab-panel {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    min-width: 0;
-    overflow: auto;
-    border-top: 1px solid var(--tw-topbar-border);
-}
+.mobile-layout .tab-panel { min-width: 0; overflow: auto; }
 
 .mobile-layout .watermark {
     top: auto;
@@ -408,12 +427,14 @@
 }
 
 /* Keep the navigation mounted while the editing pane is hidden. */
-.mobile-layout[data-stage-fullscreen="true"] .editor-wrapper {
+.mobile-layout[data-stage-fullscreen="true"] .editor-wrapper,
+.mobile-layout[data-stage-fullscreen="true"] .editor-shell,
+.mobile-layout[data-stage-fullscreen="true"] .editor-content {
     display: contents;
 }
 
-.mobile-layout[data-stage-fullscreen="true"] .editor-wrapper > :not([data-editor-dock]) {
+.mobile-layout[data-stage-fullscreen="true"] .editor-content > :not([data-editor-dock]) {
     display: none;
 }
 
-.mobile-layout[data-stage-fullscreen="true"] .menu-bar-position { grid-column: 1 / -1; }
+.mobile-layout[data-stage-fullscreen="true"] .editor-header { display: none; }

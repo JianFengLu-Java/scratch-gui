@@ -5,6 +5,7 @@ import React from 'react';
 import {defineMessages, injectIntl, intlShape} from 'react-intl';
 
 import LibraryItem from '../../containers/library-item.jsx';
+import DockPanel from '../editor-dock/dock-panel.jsx';
 import Modal from '../../containers/modal.jsx';
 import Divider from '../divider/divider.jsx';
 import Filter from '../filter/filter.jsx';
@@ -15,6 +16,12 @@ import RemovedTrademarks from '../tw-removed-trademarks/removed-trademarks.jsx';
 import {APP_NAME} from '../../lib/brand.js';
 
 import styles from './library.css';
+
+const libraryIllustrations = {
+    spriteLibrary: 'sprite',
+    backdropLibrary: 'backdrop',
+    extensionLibrary: 'extensions'
+};
 
 const messages = defineMessages({
     filterPlaceholder: {
@@ -279,17 +286,8 @@ class LibraryComponent extends React.Component {
     }
     render () {
         const filteredData = this.state.canDisplay && this.props.data && this.getFilteredData();
-        return (
-            <Modal
-                className={classNames(styles.modalContent, {
-                    [styles.extensionLibrary]: this.props.id === 'extensionLibrary'
-                })}
-                contentLabel={this.props.title}
-                headerClassName={styles.modalHeader}
-                id={this.props.id}
-                onRequestClose={this.handleClose}
-                overlayClassName={styles.modalOverlay}
-            >
+        const content = (
+            <React.Fragment>
                 {(this.props.filterable || this.props.tags) && (
                     <div className={styles.filterBar}>
                         {this.props.filterable && (
@@ -348,6 +346,7 @@ class LibraryComponent extends React.Component {
                             <LibraryItem
                                 bluetoothRequired={dataItem.bluetoothRequired}
                                 collaborator={dataItem.collaborator}
+                                compatibilityNotice={dataItem.compatibilityNotice}
                                 description={dataItem.description}
                                 disabled={dataItem.disabled}
                                 extensionId={dataItem.extensionId}
@@ -401,6 +400,36 @@ class LibraryComponent extends React.Component {
                         </div>
                     )}
                 </div>
+            </React.Fragment>
+        );
+        if (this.props.id === 'extensionLibrary' && typeof document !== 'undefined' &&
+            document.querySelector('[data-editor-dock-panel-slot]')) {
+            return (
+                <DockPanel
+                    className={styles.dockedLibrary}
+                    dragLabel={this.props.title}
+                    illustration={libraryIllustrations[this.props.id]}
+                    panelId="extensions"
+                    title={this.props.title}
+                    onClose={this.handleClose}
+                >
+                    {content}
+                </DockPanel>
+            );
+        }
+        return (
+            <Modal
+                className={classNames(styles.modalContent, {
+                    [styles.extensionLibrary]: this.props.id === 'extensionLibrary'
+                })}
+                contentLabel={this.props.title}
+                headerClassName={styles.modalHeader}
+                illustration={libraryIllustrations[this.props.id]}
+                id={this.props.id}
+                onRequestClose={this.handleClose}
+                overlayClassName={styles.modalOverlay}
+            >
+                {content}
             </Modal>
         );
     }

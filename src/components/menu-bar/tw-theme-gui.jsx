@@ -1,51 +1,33 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import {FormattedMessage} from 'react-intl';
 import {connect} from 'react-redux';
-import {MoonIcon, SunIcon} from 'lucide-react';
 
-import {MenuItem} from '../menu/menu.jsx';
 import {GUI_DARK, GUI_LIGHT, Theme} from '../../lib/themes/index.js';
-import {closeSettingsMenu} from '../../reducers/menus.js';
 import {setTheme} from '../../reducers/theme.js';
 import {persistTheme} from '../../lib/themes/themePersistance.js';
-import styles from './settings-menu.css';
+import styles from './menu-bar.css';
 
-const GuiThemeMenu = ({
-    onChangeTheme,
-    theme
-}) => (
-    <MenuItem>
-        <div
-            className={styles.option}
-            // eslint-disable-next-line react/jsx-no-bind
-            onClick={() => onChangeTheme(theme.set('gui', theme.gui === GUI_DARK ? GUI_LIGHT : GUI_DARK))}
+const GuiThemeToggle = ({onChangeTheme, theme}) => {
+    const dark = theme.gui === GUI_DARK;
+    const label = dark ? '切换为亮色主题' : '切换为暗色主题';
+    const toggle = React.useCallback(() => onChangeTheme(theme.set('gui', dark ? GUI_LIGHT : GUI_DARK)),
+        [dark, onChangeTheme, theme]);
+    return (
+        <button
+            aria-label={label}
+            data-guide-target="theme"
+            data-menu-icon={dark ? 'sun' : 'moon'}
+            className={styles.railAction}
+            title={label}
+            type="button"
+            onClick={toggle}
         >
-            {theme.gui === GUI_DARK ? (
-                <SunIcon data-icon="inline-start" />
-            ) : (
-                <MoonIcon data-icon="inline-start" />
-            )}
-            <span className={styles.submenuLabel}>
-                {theme.gui === GUI_DARK ? (
-                    <FormattedMessage
-                        defaultMessage="Switch To Light Mode"
-                        description="Menu item to change color scheme to light (it is currently dark)"
-                        id="tw.darkMode"
-                    />
-                ) : (
-                    <FormattedMessage
-                        defaultMessage="Switch To Dark Mode"
-                        description="Menu item to change color scheme to dark (it is currently light)"
-                        id="tw.lightMode"
-                    />
-                )}
-            </span>
-        </div>
-    </MenuItem>
-);
+            <span>{dark ? '亮色' : '暗色'}</span>
+        </button>
+    );
+};
 
-GuiThemeMenu.propTypes = {
+GuiThemeToggle.propTypes = {
     onChangeTheme: PropTypes.func,
     theme: PropTypes.instanceOf(Theme)
 };
@@ -57,7 +39,6 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = dispatch => ({
     onChangeTheme: theme => {
         dispatch(setTheme(theme));
-        dispatch(closeSettingsMenu());
         persistTheme(theme);
     }
 });
@@ -65,4 +46,4 @@ const mapDispatchToProps = dispatch => ({
 export default connect(
     mapStateToProps,
     mapDispatchToProps
-)(GuiThemeMenu);
+)(GuiThemeToggle);

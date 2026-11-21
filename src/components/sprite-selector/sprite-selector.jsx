@@ -5,6 +5,7 @@ import {defineMessages, injectIntl, intlShape} from 'react-intl';
 
 import Box from '../box/box.jsx';
 import SpriteInfo from '../../containers/sprite-info.jsx';
+import EditorResourceButton from '../editor-dock/editor-resource-button.jsx';
 import SpriteList from './sprite-list.jsx';
 import {STAGE_DISPLAY_SIZES} from '../../lib/layout-constants';
 import {PLANET_EDITOR_RESOURCE_COMMAND_EVENT} from '../../lib/editor-dock-events';
@@ -110,6 +111,7 @@ const SpriteSelectorComponent = function (props) {
                 onExportSprite={onExportSprite}
                 onSelectSprite={onSelectSprite}
             />
+            {!readOnly && <EditorResourceButton className={styles.spriteAction} kind="sprite" />}
             {!readOnly && <input
                 accept=".svg,.png,.bmp,.jpg,.jpeg,.jfif,.webp,.sprite2,.sprite3,.gif"
                 className={styles.fileInput}

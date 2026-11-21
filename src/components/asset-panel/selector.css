@@ -61,6 +61,8 @@ $fade-out-distance: 100px;
     order: 99999999;
 }
 
+.list-area:last-child:after { display: none; }
+
 .list-item {
     width: 5rem;
     height: 5rem;
@@ -128,49 +130,7 @@ $fade-out-distance: 100px;
         border-inline-start: 1px solid var(--tw-dialog-border);
     }
 
-    .add-menu :global([class*="action-menu_main-button_"]) {
-        width: 44px;
-        height: 44px;
-    }
 
-    .add-menu :global([class*="action-menu_more-buttons-outer_"]) {
-        display: none;
-        top: calc(100% + .375rem);
-        bottom: auto;
-        inset-inline-end: 0;
-        width: 220px;
-        max-width: calc(100vw - 1rem);
-        max-height: calc(100dvh - var(--tw-mobile-dock-height, 64px) - 200px);
-        overflow-y: auto;
-        margin: 0;
-        background: var(--tw-dialog-background);
-        color: var(--tw-dialog-foreground);
-        z-index: 3;
-    }
-
-    .add-menu:global([class*="action-menu_expanded_"]) :global([class*="action-menu_more-buttons-outer_"]) {
-        display: block;
-    }
-
-    .add-menu :global([class*="action-menu_more-button_"]) {
-        justify-content: flex-start;
-        gap: .625rem;
-        width: 100%;
-        min-height: 44px;
-        padding: .5rem .75rem;
-        color: inherit;
-    }
-
-    .add-menu :global([class*="action-menu_more-label_"]) {
-        display: block;
-        font-size: 13px;
-        text-align: start;
-    }
-
-    .add-menu :global([class*="action-menu_more-icon_"]) { filter: var(--filter-icon-gray); }
-    .add-menu :global([class*="action-menu_more-button_"]):active { background: var(--tw-dialog-accent); }
-
-    .add-menu :global([class*="action-menu_tooltip_"]) { display: none; }
 }
 
 /* A side rail frees vertical canvas space on short, landscape phones. */
@@ -197,12 +157,5 @@ $fade-out-distance: 100px;
         border-inline-start: 0;
         border-top: 1px solid var(--tw-dialog-border);
     }
-    .add-menu :global([class*="action-menu_more-buttons-outer_"]) {
-        position: fixed;
-        top: auto;
-        bottom: calc(var(--tw-mobile-dock-height, 64px) + env(safe-area-inset-bottom) + 8px);
-        inset-inline-start: 92px;
-        inset-inline-end: auto;
-        max-height: calc(100dvh - var(--tw-mobile-dock-height, 64px) - 60px);
-    }
+
 }

@@ -22,9 +22,7 @@ import {
     closeCostumeLibrary,
     closeBackdropLibrary,
     closeTelemetryModal,
-    openBackdropLibrary,
-    openExtensionLibrary,
-    openSpriteLibrary
+    openExtensionLibrary
 } from '../reducers/modals';
 
 import FontLoaderHOC from '../lib/font-loader-hoc.jsx';
@@ -157,6 +155,7 @@ const mapStateToProps = state => {
     return {
         activeTabIndex: state.scratchGui.editorTab.activeTabIndex,
         alertsVisible: state.scratchGui.alerts.visible,
+        extensionLibraryVisible: state.scratchGui.modals.extensionLibrary,
         backdropLibraryVisible: state.scratchGui.modals.backdropLibrary,
         blocksTabVisible: state.scratchGui.editorTab.activeTabIndex === BLOCKS_TAB_INDEX,
         cardsVisible: state.scratchGui.cards.visible,
@@ -190,9 +189,7 @@ const mapStateToProps = state => {
 };
 
 const mapDispatchToProps = dispatch => ({
-    onOpenBackdropLibrary: () => dispatch(openBackdropLibrary()),
     onOpenExtensionLibrary: () => dispatch(openExtensionLibrary()),
-    onOpenSpriteLibrary: () => dispatch(openSpriteLibrary()),
     onActivateTab: tab => dispatch(activateTab(tab)),
     onActivateCostumesTab: () => dispatch(activateTab(COSTUMES_TAB_INDEX)),
     onActivateSoundsTab: () => dispatch(activateTab(SOUNDS_TAB_INDEX)),

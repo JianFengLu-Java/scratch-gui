@@ -18,7 +18,6 @@
 
 .loading,
 .alert,
-.freeState,
 .readOnlyHint {
     border-radius: .625rem;
     font-size: .72rem;
@@ -123,7 +122,6 @@
     opacity: .72;
 }
 
-.freeState span,
 .memberCopy,
 .targetCopy,
 .targetHeader > span {
@@ -132,7 +130,6 @@
     min-width: 0;
 }
 
-.freeState strong,
 .memberCopy strong,
 .targetCopy strong,
 .targetHeader strong {
@@ -146,7 +143,6 @@
     font-weight: 800;
 }
 
-.freeState small,
 .memberCopy small,
 .targetCopy small,
 .targetHeader small {
@@ -159,21 +155,6 @@
     color: var(--tw-dialog-muted-foreground, #737373);
     margin: 0;
     padding: 0 .15rem;
-}
-
-.freeState {
-    align-items: center;
-    background: var(--tw-dialog-accent, #f5f5f5);
-    border: 1px solid var(--tw-dialog-border, #e5e5e5);
-    display: flex;
-    gap: .65rem;
-    min-height: 3.8rem;
-    padding: .65rem;
-}
-
-.freeState > svg {
-    height: 1.15rem;
-    width: 1.15rem;
 }
 
 .permissionLayout {
@@ -216,19 +197,9 @@
 }
 
 .paneTitle > span,
-.userCount,
 .resourceGroup > header span {
     color: var(--tw-dialog-muted-foreground, #737373);
     font-size: .6rem;
-}
-
-.paneTitle > span {
-    background: var(--tw-dialog-background, #fff);
-    border: 1px solid var(--tw-dialog-border, #e5e5e5);
-    border-radius: 999px;
-    min-width: 1.25rem;
-    padding: .12rem .35rem;
-    text-align: center;
 }
 
 .userList,
@@ -307,11 +278,6 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-}
-
-.userCount {
-    flex: 0 0 auto;
-    padding-left: .25rem;
 }
 
 .targetHeader {
@@ -499,7 +465,6 @@
     .targetHeader small,
     .readOnlyHint,
     .alert,
-    .freeState,
     .empty {
         font-size: .75rem;
         line-height: 1.5;
@@ -565,3 +530,18 @@
         justify-content: center;
     }
 }
+
+[data-editor-dock-panel-slot] .body { padding: .75rem var(--dock-inset); gap: var(--dock-gap); }
+[data-editor-dock-panel-slot] .modeSetting { padding: .5rem .625rem; border-radius: var(--dock-radius); }
+[data-editor-dock-panel-slot] .modeCopy strong, [data-editor-dock-panel-slot] .memberCopy strong,
+[data-editor-dock-panel-slot] .targetCopy strong, [data-editor-dock-panel-slot] .targetHeader strong,
+[data-editor-dock-panel-slot] .paneTitle strong, [data-editor-dock-panel-slot] .saveButton {
+    font-size: var(--dock-text);
+}
+[data-editor-dock-panel-slot] .modeCopy small, [data-editor-dock-panel-slot] .memberCopy small,
+[data-editor-dock-panel-slot] .targetCopy small, [data-editor-dock-panel-slot] .targetHeader small,
+[data-editor-dock-panel-slot] .readOnlyHint, [data-editor-dock-panel-slot] .resourceGroup > header,
+[data-editor-dock-panel-slot] .paneTitle > span { font-size: var(--dock-caption); }
+[data-editor-dock-panel-slot] .resourceGroup > header > * { font-size: inherit; }
+[data-editor-dock-panel-slot] .footer { padding: var(--dock-gap) var(--dock-inset); }
+[data-editor-dock-panel-slot] .saveButton { min-height: var(--dock-control); border-radius: var(--dock-radius); }

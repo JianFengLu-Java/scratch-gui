@@ -46,6 +46,7 @@ class LibraryItemComponent extends React.PureComponent {
             </button>
         );
 
+        const Name = this.props.extensionId ? 'button' : 'span';
         return this.props.featured ? (
             <div
                 className={classNames(
@@ -91,16 +92,23 @@ class LibraryItemComponent extends React.PureComponent {
                         classNames(styles.featuredExtensionText, styles.featuredText) : styles.featuredText
                     }
                 >
-                    <span
+                    <Name
+                        disabled={this.props.extensionId ? this.props.disabled : null}
+                        type={this.props.extensionId ? 'button' : null}
                         className={styles.libraryItemName}
                         id={this.props.extensionId ? `extension-name-${this.props.extensionId}` : null}
                     >
                         {this.props.name}
-                    </span>
+                    </Name>
                     <br />
                     <span className={styles.featuredDescription}>{this.props.description}</span>
                 </div>
 
+                {this.props.compatibilityNotice && (
+                    <div className={styles.extensionLinks}>
+                        {this.props.compatibilityNotice}
+                    </div>
+                )}
                 {(this.props.docsURI || this.props.samples) && (
                     <div
                         className={styles.extensionLinks}
@@ -216,7 +224,6 @@ class LibraryItemComponent extends React.PureComponent {
 
                 {typeof this.props.extensionEnabled === 'boolean' && (
                     <div className={styles.extensionActions}>
-                        <span>{this.props.extensionEnabled ? '已启用' : '未启用'}</span>
                         <button
                             type="button"
                             className={styles.extensionToggle}
@@ -283,6 +290,7 @@ LibraryItemComponent.propTypes = {
     intl: intlShape,
     bluetoothRequired: PropTypes.bool,
     collaborator: PropTypes.string,
+    compatibilityNotice: PropTypes.node,
     description: PropTypes.oneOfType([
         PropTypes.string,
         PropTypes.node

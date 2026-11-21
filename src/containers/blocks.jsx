@@ -3,6 +3,8 @@ import debounce from 'lodash.debounce';
 import defaultsDeep from 'lodash.defaultsdeep';
 import makeToolboxXML from '../lib/make-toolbox-xml';
 import {EXTENSION_STATE_CHANGED, getEnabledExtensionCategories} from '../lib/planet-extension-management';
+import {VM_TOOLBOX_CHANGED} from '../lib/planet-ai-vm-edit';
+import {ASSISTANT_VARIABLE_CREATED} from '../lib/planet-ai-tools';
 import PropTypes from 'prop-types';
 import React from 'react';
 import {intlShape, injectIntl, defineMessages} from 'react-intl';
@@ -101,6 +103,7 @@ class Blocks extends React.Component {
 
         bindAll(this, [
             'attachVM',
+            'requestToolboxUpdate',
             'detachVM',
             'getToolboxXML',
             'handleCategorySelected',
@@ -120,6 +123,7 @@ class Blocks extends React.Component {
             'handleExtensionAdded',
             'handleBlocksInfoUpdate',
             'handleExtensionStateChanged',
+            'handleAssistantVariableCreated',
             'onTargetsUpdate',
             'onVisualReport',
             'onWorkspaceUpdate',
@@ -176,7 +180,7 @@ class Blocks extends React.Component {
         if (this.props.mobileLayout) {
             this.setPaletteExpanded = configureMobileBlocksLayout(
                 this.workspace,
-                this.state.paletteExpanded,
+                this.paletteExpanded,
                 () => {
                     this.setState({paletteExpanded: true});
                     this.props.onSelectMobilePanel('blocks');
@@ -184,19 +188,19 @@ class Blocks extends React.Component {
                 this.ScratchBlocks,
                 () => this.props.customStageSize
             );
-            this.setPaletteExpanded(this.state.paletteExpanded);
+            this.setPaletteExpanded(this.paletteExpanded);
             this.setPaletteExpanded.setPanel(this.props.mobilePanel);
-            this.handleMobileResize = () => {
-                if (!this.unmounted && this.blocks && this.blocks.clientWidth > 0 && this.blocks.clientHeight > 0) {
-                    this.ScratchBlocks.svgResize(this.workspace);
-                    if (this.pendingMobileToolboxUpdate) this.requestToolboxUpdate();
-                }
-            };
-            window.addEventListener('resize', this.handleMobileResize);
-            if (typeof ResizeObserver !== 'undefined') {
-                this.mobileResizeObserver = new ResizeObserver(this.handleMobileResize);
-                this.mobileResizeObserver.observe(this.blocks);
+        }
+        this.handleWorkspaceResize = () => {
+            if (!this.unmounted && this.blocks && this.blocks.clientWidth > 0 && this.blocks.clientHeight > 0) {
+                this.ScratchBlocks.svgResize(this.workspace);
+                if (this.pendingMobileToolboxUpdate) this.requestToolboxUpdate();
             }
+        };
+        if (this.props.mobileLayout) window.addEventListener('resize', this.handleWorkspaceResize);
+        if (typeof ResizeObserver !== 'undefined') {
+            this.workspaceResizeObserver = new ResizeObserver(this.handleWorkspaceResize);
+            this.workspaceResizeObserver.observe(this.blocks);
         }
         AddonHooks.blocklyWorkspace = this.workspace;
 
@@ -274,10 +278,14 @@ class Blocks extends React.Component {
 
         gentlyRequestPersistentStorage();
     }
+    get paletteExpanded () {
+        return this.props.guideExpandPalette || this.state.paletteExpanded;
+    }
     shouldComponentUpdate (nextProps, nextState) {
         return (
             this.state.prompt !== nextState.prompt ||
             this.state.paletteExpanded !== nextState.paletteExpanded ||
+            this.props.guideExpandPalette !== nextProps.guideExpandPalette ||
             this.props.mobilePanel !== nextProps.mobilePanel ||
             this.props.isVisible !== nextProps.isVisible ||
             this._renderedToolboxXML !== nextProps.toolboxXML ||
@@ -293,8 +301,8 @@ class Blocks extends React.Component {
         if (this.setPaletteExpanded && this.props.mobilePanel !== prevProps.mobilePanel) {
             this.setPaletteExpanded.setPanel(this.props.mobilePanel);
         }
-        if (this.setPaletteExpanded && this.state.paletteExpanded !== prevState.paletteExpanded) {
-            this.setPaletteExpanded(this.state.paletteExpanded);
+        if (this.setPaletteExpanded && this.paletteExpanded !== (prevProps.guideExpandPalette || prevState.paletteExpanded)) {
+            this.setPaletteExpanded(this.paletteExpanded);
         }
         // If any modals are open, call hideChaff to close z-indexed field editors
         if (this.props.anyModalVisible && !prevProps.anyModalVisible) {
@@ -337,8 +345,8 @@ class Blocks extends React.Component {
         }
     }
     componentWillUnmount () {
-        if (this.handleMobileResize) window.removeEventListener('resize', this.handleMobileResize);
-        if (this.mobileResizeObserver) this.mobileResizeObserver.disconnect();
+        window.removeEventListener('resize', this.handleWorkspaceResize);
+        if (this.workspaceResizeObserver) this.workspaceResizeObserver.disconnect();
         if (this.setPaletteExpanded) this.setPaletteExpanded.dispose();
         this.detachVM();
         this.unmounted = true;
@@ -368,6 +376,15 @@ class Blocks extends React.Component {
         if (toolboxXML) {
             this.props.updateToolboxState(toolboxXML);
         }
+    }
+    handleAssistantVariableCreated (id) {
+        // The variable category is generated from Blockly's variable map. Its
+        // toolbox XML is unchanged when the VM adds a variable to the same sprite.
+        const showMonitor = () => {
+            if (this.workspace.getVariableById(id)) this.workspace.getFlyout().setCheckboxState(id, true);
+        };
+        this.toolboxUpdateQueue.push(showMonitor);
+        if (this.props.isVisible) this.requestToolboxUpdate();
     }
     setLocale () {
         this.ScratchBlocks.ScratchMsgs.setLocale(this.props.locale);
@@ -449,6 +466,8 @@ class Blocks extends React.Component {
         this.props.vm.addListener('EXTENSION_ADDED', this.handleExtensionAdded);
         this.props.vm.addListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.addListener(EXTENSION_STATE_CHANGED, this.handleExtensionStateChanged);
+        this.props.vm.addListener(VM_TOOLBOX_CHANGED, this.requestToolboxUpdate);
+        this.props.vm.addListener(ASSISTANT_VARIABLE_CREATED, this.handleAssistantVariableCreated);
         this.props.vm.addListener('PERIPHERAL_CONNECTED', this.handleStatusButtonUpdate);
         this.props.vm.addListener('PERIPHERAL_DISCONNECTED', this.handleStatusButtonUpdate);
     }
@@ -464,6 +483,8 @@ class Blocks extends React.Component {
         this.props.vm.removeListener('EXTENSION_ADDED', this.handleExtensionAdded);
         this.props.vm.removeListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.removeListener(EXTENSION_STATE_CHANGED, this.handleExtensionStateChanged);
+        this.props.vm.removeListener(VM_TOOLBOX_CHANGED, this.requestToolboxUpdate);
+        this.props.vm.removeListener(ASSISTANT_VARIABLE_CREATED, this.handleAssistantVariableCreated);
         this.props.vm.removeListener('PERIPHERAL_CONNECTED', this.handleStatusButtonUpdate);
         this.props.vm.removeListener('PERIPHERAL_DISCONNECTED', this.handleStatusButtonUpdate);
     }
@@ -764,6 +785,7 @@ class Blocks extends React.Component {
             isVisible,
             mobileLayout,
             mobilePanel,
+            guideExpandPalette,
             onMobilePreviewHost,
             onMobileTargetsHost,
             onSelectMobilePanel,
@@ -790,7 +812,7 @@ class Blocks extends React.Component {
                     componentRef={this.setBlocks}
                     mobileLayout={mobileLayout}
                     mobilePanel={mobilePanel}
-                    paletteExpanded={this.state.paletteExpanded}
+                    paletteExpanded={this.paletteExpanded}
                     onMobilePreviewHost={onMobilePreviewHost}
                     onMobileTargetsHost={onMobileTargetsHost}
                     onSelectPalette={this.handleSelectPalette}
@@ -836,6 +858,7 @@ class Blocks extends React.Component {
 }
 
 Blocks.propTypes = {
+    guideExpandPalette: PropTypes.bool,
     mobileLayout: PropTypes.bool,
     mobilePanel: PropTypes.oneOf(['blocks', 'scene']),
     onMobilePreviewHost: PropTypes.func,

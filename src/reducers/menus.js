@@ -50,20 +50,17 @@ class Menu {
 
 // Structure of nested menus, used for collapsing submenus logic.
 const rootMenu = new Menu('root')
-    .addChild(new Menu(MENU_ERRORS))
-    .addChild(
-        new Menu(MENU_SETTINGS)
+    .addChild(new Menu(MENU_ACCOUNT)
+        .addChild(new Menu(MENU_SETTINGS))
+        .addChild(new Menu(MENU_EDIT)
             .addChild(new Menu(MENU_LANGUAGE))
             .addChild(new Menu(MENU_ACCENT))
-            .addChild(new Menu(MENU_BLOCKS_THEME))
-    )
-    .addChild(new Menu(MENU_FILE))
-    .addChild(new Menu(MENU_EDIT))
+            .addChild(new Menu(MENU_BLOCKS_THEME)))
+        .addChild(new Menu(MENU_FILE))
+        .addChild(new Menu(MENU_ERRORS))
+        .addChild(new Menu(MENU_ABOUT)))
     .addChild(new Menu(MENU_MODE))
-    .addChild(new Menu(MENU_SETTINGS))
-    .addChild(new Menu(MENU_LOGIN))
-    .addChild(new Menu(MENU_ACCOUNT))
-    .addChild(new Menu(MENU_ABOUT));
+    .addChild(new Menu(MENU_LOGIN));
 
 const initialState = {
     [MENU_ABOUT]: false,

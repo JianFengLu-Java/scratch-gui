@@ -1,3 +1,5 @@
+@import "../css/z-index.css";
+
 .notice {
     align-items: center;
     background: rgba(255, 255, 255, 0.97);
@@ -14,7 +16,7 @@
     position: fixed;
     top: 3.45rem;
     transform: translateX(-50%);
-    z-index: 10001;
+    z-index: $z-index-alerts;
 }
 
 .dot {
@@ -34,7 +36,6 @@
 :global(body.planet-role-locked) :global(.blocklyWidgetDiv),
 :global(body.planet-role-locked) :global([class*="paint-editor_editor-container"]),
 :global(body.planet-role-locked) :global([class*="sound-editor_editor-container"]) {
-    opacity: 0.62;
     pointer-events: none !important;
     user-select: none;
 }

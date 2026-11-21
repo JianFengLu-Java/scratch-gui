@@ -1,5 +1,4 @@
 import {connect} from 'react-redux';
-import {FormattedMessage} from 'react-intl';
 import PropTypes from 'prop-types';
 import React from 'react';
 import classNames from 'classnames';
@@ -10,11 +9,11 @@ import {filterInlineAlerts} from '../../reducers/alerts';
 import {isPlanetProjectRoute} from '../../lib/planet-project-loader';
 
 import styles from './save-status.css';
+import menuStyles from './menu-bar.css';
 
 const TWSaveStatus = ({
     alertsList,
     fileHandle,
-    projectChanged,
     showSaveFilePicker
 }) => {
     const inlineAlerts = filterInlineAlerts(alertsList);
@@ -30,41 +29,17 @@ const TWSaveStatus = ({
             )}
             <SB3Downloader showSaveFilePicker={showSaveFilePicker}>
                 {(_className, _downloadProjectCallback, {smartSave}) => (
-                <button
-                    aria-busy={busy}
-                    aria-label={label}
-                    className={classNames(styles.saveNow, {
-                        [styles.desktopHidden]: !projectChanged || inlineAlerts.length > 0
-                    })}
-                    disabled={busy}
-                    title={label}
-                    type="button"
-                    onClick={smartSave}
-                >
-                    <Icon
-                        aria-hidden="true"
-                        className={styles.mobileSaveIcon}
-                    />
-                    <span className={styles.mobileSaveLabel}>{busy ? '处理中' : fileHandle ? '保存' : '下载'}</span>
-                    <span className={styles.saveLabel}>
-                        {fileHandle ? (
-                            <FormattedMessage
-                                defaultMessage="Save as {file}"
-                                description="Menu bar item to save project to an existing file on the user's computer"
-                                id="tw.menuBar.saveAs"
-                                values={{
-                                    file: fileHandle.name
-                                }}
-                            />
-                        ) : (
-                            <FormattedMessage
-                                defaultMessage="Save to your computer"
-                                description="Menu bar item for downloading a project to your computer"
-                                id="gui.menuBar.downloadToComputer"
-                            />
-                        )}
-                    </span>
-                </button>
+                    <button
+                        aria-busy={busy}
+                        className={menuStyles.commandButton}
+                        disabled={busy}
+                        title={label}
+                        type="button"
+                        onClick={smartSave}
+                    >
+                        <Icon aria-hidden="true" />
+                        {label}
+                    </button>
                 )}
             </SB3Downloader>
         </React.Fragment>

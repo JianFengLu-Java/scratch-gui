@@ -6,6 +6,7 @@ import {createPortal} from 'react-dom';
 import VM from 'scratch-vm';
 
 import SpriteLibrary from '../../containers/sprite-library.jsx';
+import EditorResourceButton from '../editor-dock/editor-resource-button.jsx';
 import SpriteSelectorComponent from '../sprite-selector/sprite-selector.jsx';
 import StageSelector from '../../containers/stage-selector.jsx';
 import AssetLoadingToast from './asset-loading-toast.jsx';
@@ -109,6 +110,7 @@ const TargetPane = ({
                 selected={stage.id === editingTarget}
                 onSelect={onSelectSprite}
             />}
+            {stage.id && !readOnly && <EditorResourceButton className={styles.backdropAction} kind="backdrop" />}
             <div className={styles.stageDetails}>
                 <span>{'当前背景'}</span>
                 <strong>{(stage.costume && stage.costume.name) || '暂无背景'}</strong>

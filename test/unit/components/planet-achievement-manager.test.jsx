@@ -1,6 +1,7 @@
 import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import EventEmitter from 'events';
+import {randomFillSync} from 'crypto';
 import {PlanetAchievementManager, MANAGE_ACHIEVEMENTS} from '../../../src/components/planet-achievement-manager/planet-achievement-manager';
 
 jest.mock('../../../src/containers/modal.jsx', () => 'Modal');
@@ -21,8 +22,8 @@ beforeEach(() => {
         addEventListener: (type, listener) => { if (type === 'message') listeners.add(listener); },
         removeEventListener: (type, listener) => listeners.delete(listener)
     }});
-    Object.defineProperty(global, 'location', {configurable: true, value: {origin: 'https://planet.example'}});
-    Object.defineProperty(global, 'crypto', {configurable: true, value: {randomUUID: () => 'test-channel'}});
+    Object.defineProperty(global, 'location', {configurable: true, value: {origin: 'http://planet.test'}});
+    Object.defineProperty(global, 'crypto', {configurable: true, value: {getRandomValues: randomFillSync}});
     runtime = new EventEmitter();
     runtime.planetAchievementClient = {reload: jest.fn()};
     vm = {runtime};
@@ -46,11 +47,23 @@ afterEach(() => {
     }
 });
 
+const frame = () => renderer.root.findByType('iframe');
+const channel = () => new URL(frame().props.src, location.origin).searchParams.get('channel');
 const send = (extra = {}, origin = location.origin, source) => {
     act(() => listeners.forEach(listener => listener({origin, source: source || frameWindow,
-        data: {type: 'PLANET_ACHIEVEMENT_READY', projectId: '10', channel: 'test-channel', theme: 'light', ...extra}})));
+        data: {type: 'PLANET_ACHIEVEMENT_READY', projectId: '10', channel: channel(), theme: 'light', ...extra}})));
 };
-const frame = () => renderer.root.findByType('iframe');
+test('reopens on HTTP with a fresh channel and rejects messages from the previous opening', () => {
+    const previous = channel();
+    expect(previous).toMatch(/^[a-f0-9]{32}$/);
+    send({type: 'PLANET_ACHIEVEMENT_CLOSE'});
+    act(() => { runtime.emit(MANAGE_ACHIEVEMENTS, '10'); });
+    expect(channel()).not.toBe(previous);
+    send({channel: previous});
+    expect(frame().props['data-ready']).toBe(false);
+    send();
+    expect(frame().props['data-ready']).toBe(true);
+});
 
 test('never exposes the embedded default theme before a trusted ready message', () => {
     expect(frame().props['data-ready']).toBe(false);

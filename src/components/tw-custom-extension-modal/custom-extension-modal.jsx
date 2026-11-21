@@ -1,4 +1,5 @@
 import {defineMessages, FormattedMessage, intlShape, injectIntl} from 'react-intl';
+import DockPanel from '../editor-dock/dock-panel.jsx';
 import PropTypes from 'prop-types';
 import React from 'react';
 import Box from '../box/box.jsx';
@@ -16,13 +17,9 @@ const messages = defineMessages({
     }
 });
 
-const CustomExtensionModal = props => (
-    <Modal
-        className={styles.modalContent}
-        onRequestClose={props.onClose}
-        contentLabel={props.intl.formatMessage(messages.title)}
-        id="customExtensionModal"
-    >
+const CustomExtensionModal = props => {
+    const title = props.intl.formatMessage(messages.title);
+    const content = (
         <Box
             className={styles.body}
             onDragOver={props.onDragOver}
@@ -30,11 +27,12 @@ const CustomExtensionModal = props => (
             onDrop={props.onDrop}
         >
             <div className={styles.typeSelectorContainer}>
-                <div
+                <button
                     className={styles.typeSelectorButton}
+                    aria-pressed={props.type === 'url'}
                     data-active={props.type === 'url'}
                     onClick={props.onSwitchToURL}
-                    tabIndex={0}
+                    type="button"
                 >
                     <FormattedMessage
                         defaultMessage="URL"
@@ -42,12 +40,13 @@ const CustomExtensionModal = props => (
                         description="Button to choose to load an extension from a remote URL. Not much space, so keep this short."
                         id="tw.customExtensionModal.url"
                     />
-                </div>
-                <div
+                </button>
+                <button
                     className={styles.typeSelectorButton}
+                    aria-pressed={props.type === 'file'}
                     data-active={props.type === 'file'}
                     onClick={props.onSwitchToFile}
-                    tabIndex={0}
+                    type="button"
                 >
                     <FormattedMessage
                         defaultMessage="Files"
@@ -55,12 +54,13 @@ const CustomExtensionModal = props => (
                         description="Button to choose to load an extension from one or more local files. Not much space, so keep this short."
                         id="tw.customExtensionModal.file"
                     />
-                </div>
-                <div
+                </button>
+                <button
                     className={styles.typeSelectorButton}
+                    aria-pressed={props.type === 'text'}
                     data-active={props.type === 'text'}
                     onClick={props.onSwitchToText}
-                    tabIndex={0}
+                    type="button"
                 >
                     <FormattedMessage
                         defaultMessage="Text"
@@ -68,7 +68,7 @@ const CustomExtensionModal = props => (
                         description="Button to choose to load an extension from a text input. Not much space, so keep this short."
                         id="tw.customExtensionModal.text"
                     />
-                </div>
+                </button>
             </div>
 
             {props.type === 'url' ? (
@@ -195,8 +195,32 @@ const CustomExtensionModal = props => (
                 </button>
             </div>
         </Box>
-    </Modal>
-);
+    );
+    if (typeof document !== 'undefined' && document.querySelector('[data-editor-dock-panel-slot]')) {
+        return (
+            <DockPanel
+                dragLabel={title}
+                illustration="extensions"
+                panelId="custom-extension"
+                title={title}
+                onClose={props.onClose}
+            >
+                {content}
+            </DockPanel>
+        );
+    }
+    return (
+        <Modal
+            className={styles.modalContent}
+            contentLabel={title}
+            illustration="extensions"
+            id="customExtensionModal"
+            onRequestClose={props.onClose}
+        >
+            {content}
+        </Modal>
+    );
+};
 
 CustomExtensionModal.propTypes = {
     intl: intlShape,

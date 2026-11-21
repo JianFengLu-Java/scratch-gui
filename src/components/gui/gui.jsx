@@ -4,11 +4,6 @@ import omit from 'lodash.omit';
 import PropTypes from 'prop-types';
 import React from 'react';
 import {createPortal} from 'react-dom';
-import {
-    BrushIcon,
-    Code2Icon,
-    Volume2Icon
-} from 'lucide-react';
 import {FormattedMessage, injectIntl, intlShape} from 'react-intl';
 import {connect} from 'react-redux';
 import MediaQuery from 'react-responsive';
@@ -46,6 +41,12 @@ import TWUnknownPlatformModal from '../../containers/tw-unknown-platform-modal.j
 import TWInvalidProjectModal from '../../containers/tw-invalid-project-modal.jsx';
 import PlanetAiAssistant from '../planet-ai-assistant/planet-ai-assistant.jsx';
 import PlanetProjectChat from '../menu-bar/planet-project-chat.jsx';
+import EditorBrand from './editor-brand.jsx';
+import MorphingTabSurface from './morphing-tab-surface.jsx';
+import {StageDivider, useStageSplit} from './stage-divider.jsx';
+import codeTabIcon from './tab-code.png';
+import costumesTabIcon from './tab-costumes.png';
+import soundsTabIcon from './tab-sounds.png';
 import EditorDock from '../editor-dock/editor-dock.jsx';
 import PlanetCollaborationInvite from '../editor-dock/planet-collaboration-invite.jsx';
 import PlanetCollaborationPermissions from '../editor-dock/planet-collaboration-permissions.jsx';
@@ -53,7 +54,8 @@ import PlanetCollaborationPermissions from '../editor-dock/planet-collaboration-
 import {
     STAGE_DISPLAY_SIZES, STAGE_SIZE_MODES, FIXED_WIDTH, UNCONSTRAINED_NON_STAGE_WIDTH
 } from '../../lib/layout-constants';
-import {resolveStageSize} from '../../lib/screen-utils';
+import {getMinWidth, getStageDimensions, resolveStageSize} from '../../lib/screen-utils';
+import {setStageDisplayWidth} from '../../reducers/stage-size';
 import lockMobileEditorViewport from '../../lib/mobile-editor-viewport';
 import {Theme} from '../../lib/themes';
 
@@ -82,7 +84,12 @@ const GUIComponent = props => {
     const [mobileLayout, setMobileLayout] = React.useState(() =>
         window.matchMedia('(max-width: 1023px)').matches
     );
-    const [mobilePanel, setMobilePanel] = React.useState('blocks');
+    const [selectedMobilePanel, setMobilePanel] = React.useState('blocks');
+    const [guideView, setGuideView] = React.useState(null);
+    const guideShowsWorkspace = guideView === 'blocks' || guideView === 'scene';
+    const mobilePanel = guideShowsWorkspace ? guideView : selectedMobilePanel;
+    const splitEnabled = !mobileLayout && !props.isFullScreen && !props.isPlayerOnly && !props.children;
+    const {setLayout, maxWidth, canvasBounds} = useStageSplit(splitEnabled, props.stageDisplayWidth);
     const [previewSize, setPreviewSize] = React.useState(null);
     const [stagePreviewHost, setStagePreviewHost] = React.useState(null);
     const [mobilePreviewHost, setMobilePreviewHost] = React.useState(null);
@@ -214,11 +221,11 @@ const GUIComponent = props => {
         onActivateSoundsTab,
         onActivateTab,
         onClickLogo,
-        onOpenBackdropLibrary,
         onOpenCustomExtensionModal,
+        extensionLibraryVisible,
         onOpenExtensionLibrary,
-        onOpenSpriteLibrary,
         onProjectTelemetryEvent,
+        onResizeStage,
         onRequestCloseBackdropLibrary,
         onRequestCloseCostumeLibrary,
         onRequestCloseTelemetryModal,
@@ -247,13 +254,12 @@ const GUIComponent = props => {
         invalidProjectModalVisible,
         vm,
         ...componentProps
-    } = omit(props, 'dispatch');
+    } = omit(props, 'dispatch', 'stageDisplayWidth');
     if (children) {
         return <Box {...componentProps}>{children}</Box>;
     }
 
     const tabClassNames = {
-        tabs: styles.tabs,
         tab: classNames(tabStyles.reactTabsTab, styles.tab),
         tabList: classNames(tabStyles.reactTabsTabList, styles.tabList),
         tabPanel: classNames(tabStyles.reactTabsTabPanel, styles.tabPanel),
@@ -269,6 +275,17 @@ const GUIComponent = props => {
     return (<MediaQuery minWidth={unconstrainedWidth}>{isUnconstrained => {
         const stageSize = mobileLayout && !isPlayerOnly ? STAGE_DISPLAY_SIZES.mobile :
             resolveStageSize(stageSizeMode, isUnconstrained);
+        const availableSize = mobileLayout ? previewSize : canvasBounds;
+        let paneSize = stageSize;
+        if (canvasBounds) {
+            if (canvasBounds.width >= FIXED_WIDTH) {
+                paneSize = STAGE_DISPLAY_SIZES.full;
+            } else if (canvasBounds.width >= getMinWidth(STAGE_DISPLAY_SIZES.constrained)) {
+                paneSize = STAGE_DISPLAY_SIZES.constrained;
+            } else {
+                paneSize = STAGE_DISPLAY_SIZES.small;
+            }
+        }
 
         const alwaysEnabledModals = (
             <React.Fragment>
@@ -314,12 +331,13 @@ const GUIComponent = props => {
         ) : (
             <Box
                 className={classNames(styles.pageWrapper, {[styles.mobileLayout]: mobileLayout})}
+                data-editor-workspace
                 data-stage-fullscreen={isFullScreen ? 'true' : 'false'}
                 data-read-only={readOnly ? 'true' : undefined}
                 dir={isRtl ? 'rtl' : 'ltr'}
                 style={{
-                    minWidth: mobileLayout ? 0 : 1024 + Math.max(0, customStageSize.width - 480),
-                    minHeight: mobileLayout ? 0 : 640 + Math.max(0, customStageSize.height - 360)
+                    minWidth: mobileLayout ? 0 : 1024 + (canvasBounds ? 0 : Math.max(0, customStageSize.width - 480)),
+                    minHeight: mobileLayout ? 0 : 640 + (canvasBounds ? 0 : Math.max(0, customStageSize.height - 360))
                 }}
                 {...componentProps}
             >
@@ -376,189 +394,224 @@ const GUIComponent = props => {
                         onRequestClose={onRequestCloseBackdropLibrary}
                     />
                 ) : null}
-                <MenuBar
-                    accountNavOpen={accountNavOpen}
-                    authorId={authorId}
-                    authorThumbnailUrl={authorThumbnailUrl}
-                    authorUsername={authorUsername}
-                    canChangeLanguage={canChangeLanguage}
-                    canChangeTheme={canChangeTheme}
-                    canCreateCopy={canCreateCopy}
-                    canCreateNew={canCreateNew}
-                    canEditTitle={canEditTitle}
-                    canManageFiles={canManageFiles}
-                    canRemix={canRemix}
-                    canSave={canSave}
-                    canShare={canShare}
-                    readOnly={readOnly}
-                    className={styles.menuBarPosition}
-                    enableCommunity={enableCommunity}
-                    isShared={isShared}
-                    isTotallyNormal={isTotallyNormal}
-                    logo={logo}
-                    renderLogin={renderLogin}
-                    showComingSoon={showComingSoon}
-                    showOpenFilePicker={showOpenFilePicker}
-                    showSaveFilePicker={showSaveFilePicker}
-                    onClickAbout={onClickAbout}
-                    onClickAccountNav={onClickAccountNav}
-                    onClickAddonSettings={onClickAddonSettings}
-                    onClickDesktopSettings={onClickDesktopSettings}
-                    onClickNewWindow={onClickNewWindow}
-                    onClickPackager={onClickPackager}
-                    onClickLogo={onClickLogo}
-                    onCloseAccountNav={onCloseAccountNav}
-                    onLogOut={onLogOut}
-                    onOpenRegistration={onOpenRegistration}
-                    onProjectTelemetryEvent={onProjectTelemetryEvent}
-                    onSeeCommunity={onSeeCommunity}
-                    onShare={onShare}
-                    onStartSelectingFileUpload={onStartSelectingFileUpload}
-                    onToggleLoginOpen={onToggleLoginOpen}
-                />
                 <Box className={styles.bodyWrapper}>
-                    <Box className={styles.flexWrapper}>
+                    <Box
+                        className={styles.flexWrapper}
+                        componentRef={setLayout}
+                    >
                         <Box className={styles.editorWrapper}>
                             <Tabs
                                 forceRenderTabPanel
-                                className={tabClassNames.tabs}
-                                selectedIndex={activeTabIndex}
+                                className={styles.editorShell}
+                                selectedIndex={guideShowsWorkspace ? 0 : activeTabIndex}
                                 selectedTabClassName={tabClassNames.tabSelected}
                                 selectedTabPanelClassName={tabClassNames.tabPanelSelected}
                                 onSelect={onActivateTab}
                             >
-                                <TabList className={tabClassNames.tabList}>
-                                    <Tab
-                                        className={tabClassNames.tab}
-                                        title={intl.formatMessage({id: 'gui.gui.codeTab', defaultMessage: 'Code'})}
+                                <div className={styles.editorHeader} data-editor-rail>
+                                    <EditorBrand />
+                                    <TabList
+                                        className={tabClassNames.tabList}
+                                        data-slot="morphing-tabs"
                                     >
-                                        <Code2Icon
-                                            aria-hidden="true"
-                                            data-icon="inline-start"
-                                        />
-                                        <span className={styles.tabLabel}>
-                                            <FormattedMessage
-                                                defaultMessage="Code"
-                                                description="Button to get to the code panel"
-                                                id="gui.gui.codeTab"
+                                        <Tab
+                                            className={tabClassNames.tab}
+                                            data-guide-target="tab-code"
+                                            title={intl.formatMessage({id: 'gui.gui.codeTab', defaultMessage: 'Code'})}
+                                        >
+                                            <img
+                                                alt=""
+                                                className={styles.tabIllustration}
+                                                draggable={false}
+                                                src={codeTabIcon}
                                             />
-                                        </span>
-                                    </Tab>
-                                    <Tab
-                                        className={tabClassNames.tab}
-                                        title={intl.formatMessage(targetIsStage ?
-                                            {id: 'gui.gui.backdropsTab', defaultMessage: 'Backdrops'} :
-                                            {id: 'gui.gui.costumesTab', defaultMessage: 'Costumes'})}
-                                        onClick={onActivateCostumesTab}
-                                    >
-                                        <BrushIcon
-                                            aria-hidden="true"
-                                            data-icon="inline-start"
-                                        />
-                                        <span className={styles.tabLabel}>{targetIsStage ? (
-                                            <FormattedMessage
-                                                defaultMessage="Backdrops"
-                                                description="Button to get to the backdrops panel"
-                                                id="gui.gui.backdropsTab"
+                                            <span className={styles.tabLabel}>
+                                                <FormattedMessage
+                                                    defaultMessage="Code"
+                                                    description="Button to get to the code panel"
+                                                    id="gui.gui.codeTab"
+                                                />
+                                            </span>
+                                        </Tab>
+                                        <Tab
+                                            className={tabClassNames.tab}
+                                            data-guide-target="tab-costumes"
+                                            title={intl.formatMessage(targetIsStage ?
+                                                {id: 'gui.gui.backdropsTab', defaultMessage: 'Backdrops'} :
+                                                {id: 'gui.gui.costumesTab', defaultMessage: 'Costumes'})}
+                                            onClick={onActivateCostumesTab}
+                                        >
+                                            <img
+                                                alt=""
+                                                className={styles.tabIllustration}
+                                                draggable={false}
+                                                src={costumesTabIcon}
                                             />
-                                        ) : (
-                                            <FormattedMessage
-                                                defaultMessage="Costumes"
-                                                description="Button to get to the costumes panel"
-                                                id="gui.gui.costumesTab"
+                                            <span className={styles.tabLabel}>{targetIsStage ? (
+                                                <FormattedMessage
+                                                    defaultMessage="Backdrops"
+                                                    description="Button to get to the backdrops panel"
+                                                    id="gui.gui.backdropsTab"
+                                                />
+                                            ) : (
+                                                <FormattedMessage
+                                                    defaultMessage="Costumes"
+                                                    description="Button to get to the costumes panel"
+                                                    id="gui.gui.costumesTab"
+                                                />
+                                            )}</span>
+                                        </Tab>
+                                        <Tab
+                                            className={tabClassNames.tab}
+                                            data-guide-target="tab-sounds"
+                                            title={intl.formatMessage({id: 'gui.gui.soundsTab', defaultMessage: 'Sounds'})}
+                                            onClick={onActivateSoundsTab}
+                                        >
+                                            <img
+                                                alt=""
+                                                className={styles.tabIllustration}
+                                                draggable={false}
+                                                src={soundsTabIcon}
                                             />
-                                        )}</span>
-                                    </Tab>
-                                    <Tab
-                                        className={tabClassNames.tab}
-                                        title={intl.formatMessage({id: 'gui.gui.soundsTab', defaultMessage: 'Sounds'})}
-                                        onClick={onActivateSoundsTab}
-                                    >
-                                        <Volume2Icon
-                                            aria-hidden="true"
-                                            data-icon="inline-start"
-                                        />
-                                        <span className={styles.tabLabel}>
-                                            <FormattedMessage
-                                                defaultMessage="Sounds"
-                                                description="Button to get to the sounds panel"
-                                                id="gui.gui.soundsTab"
-                                            />
-                                        </span>
-                                    </Tab>
-                                </TabList>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    <Box className={styles.blocksWrapper}>
-                                        <Blocks
-                                            key={`${blocksId}/${theme.id}/${mobileLayout ? 'mobile-vertical' : 'desktop'}`}
-                                            canUseCloud={canUseCloud}
-                                            grow={1}
-                                            isVisible={blocksTabVisible}
+                                            <span className={styles.tabLabel}>
+                                                <FormattedMessage
+                                                    defaultMessage="Sounds"
+                                                    description="Button to get to the sounds panel"
+                                                    id="gui.gui.soundsTab"
+                                                />
+                                            </span>
+                                        </Tab>
+                                        <MorphingTabSurface />
+                                    </TabList>
+                                    <MenuBar
+                                        guideShowsCommands={guideView === 'commands'}
+                                        accountNavOpen={accountNavOpen}
+                                        authorId={authorId}
+                                        authorThumbnailUrl={authorThumbnailUrl}
+                                        authorUsername={authorUsername}
+                                        canChangeLanguage={canChangeLanguage}
+                                        canChangeTheme={canChangeTheme}
+                                        canCreateCopy={canCreateCopy}
+                                        canCreateNew={canCreateNew}
+                                        canEditTitle={canEditTitle}
+                                        canManageFiles={canManageFiles}
+                                        canRemix={canRemix}
+                                        canSave={canSave}
+                                        canShare={canShare}
+                                        readOnly={readOnly}
+                                        enableCommunity={enableCommunity}
+                                        isShared={isShared}
+                                        isTotallyNormal={isTotallyNormal}
+                                        logo={logo}
+                                        renderLogin={renderLogin}
+                                        showComingSoon={showComingSoon}
+                                        showOpenFilePicker={showOpenFilePicker}
+                                        showSaveFilePicker={showSaveFilePicker}
+                                        onClickAbout={onClickAbout}
+                                        onClickAccountNav={onClickAccountNav}
+                                        onClickAddonSettings={onClickAddonSettings}
+                                        onClickDesktopSettings={onClickDesktopSettings}
+                                        onClickNewWindow={onClickNewWindow}
+                                        onClickPackager={onClickPackager}
+                                        onClickLogo={onClickLogo}
+                                        onCloseAccountNav={onCloseAccountNav}
+                                        onLogOut={onLogOut}
+                                        onOpenRegistration={onOpenRegistration}
+                                        onProjectTelemetryEvent={onProjectTelemetryEvent}
+                                        onSeeCommunity={onSeeCommunity}
+                                        onShare={onShare}
+                                        onStartSelectingFileUpload={onStartSelectingFileUpload}
+                                        onToggleLoginOpen={onToggleLoginOpen}
+                                    />
+                                </div>
+                                <Box className={classNames(styles.editorContent, {
+                                    [styles.assetWorkspace]: !guideShowsWorkspace && !readOnly && (costumesTabVisible || soundsTabVisible)
+                                })}>
+                                    <Box className={styles.tabs}>
+                                        <TabPanel className={tabClassNames.tabPanel}>
+                                            <Box className={styles.blocksWrapper}>
+                                                <Blocks
+                                                    key={`${blocksId}/${theme.id}/${mobileLayout ? 'mobile-vertical' : 'desktop'}`}
+                                                    canUseCloud={canUseCloud}
+                                                    grow={1}
+                                                    isVisible={blocksTabVisible || guideShowsWorkspace}
+                                                    guideExpandPalette={mobileLayout && guideShowsWorkspace}
+                                                    mobileLayout={mobileLayout}
+                                                    mobilePanel={mobilePanel}
+                                                    onMobilePreviewHost={setMobilePreviewHost}
+                                                    onMobileTargetsHost={setMobileTargetsHost}
+                                                    onSelectMobilePanel={setMobilePanel}
+                                                    options={{
+                                                        media: `${basePath}static/${theme.getBlocksMediaFolder()}/`,
+                                                        horizontalLayout: false,
+                                                        toolboxPosition: 'start'
+                                                    }}
+                                                    readOnly={readOnly}
+                                                    stageSize={stageSize}
+                                                    onOpenCustomExtensionModal={onOpenCustomExtensionModal}
+                                                    theme={theme}
+                                                    vm={vm}
+                                                />
+                                            </Box>
+                                            <Box className={styles.watermark}>
+                                                <Watermark />
+                                            </Box>
+                                        </TabPanel>
+                                        <TabPanel className={tabClassNames.tabPanel}>
+                                            {costumesTabVisible ? <CostumeTab
+                                                readOnly={readOnly}
+                                                vm={vm}
+                                            /> : null}
+                                        </TabPanel>
+                                        <TabPanel className={tabClassNames.tabPanel}>
+                                            {soundsTabVisible ? <SoundTab
+                                                readOnly={readOnly}
+                                                vm={vm}
+                                            /> : null}
+                                        </TabPanel>
+                                    </Box>
+                                    {backpackVisible ? (
+                                        <Backpack host={backpackHost} />
+                                    ) : null}
+                                    {!isPlayerOnly && !readOnly && (
+                                        <EditorDock
+                                            extensionLibraryVisible={extensionLibraryVisible || customExtensionModalVisible}
+                                            hasBackpack={backpackVisible && Boolean(backpackHost)}
+                                            guideReady={!loading}
+                                            onGuideViewChange={setGuideView}
+                                            saveAvailable={!assignmentEntry}
+                                            showSaveFilePicker={showSaveFilePicker}
+                                            isRtl={isRtl}
+                                            key={intl.locale}
                                             mobileLayout={mobileLayout}
-                                            mobilePanel={mobilePanel}
-                                            onMobilePreviewHost={setMobilePreviewHost}
-                                            onMobileTargetsHost={setMobileTargetsHost}
-                                            onSelectMobilePanel={setMobilePanel}
-                                            options={{
-                                                media: `${basePath}static/${theme.getBlocksMediaFolder()}/`,
-                                                horizontalLayout: false,
-                                                toolboxPosition: 'start'
-                                            }}
                                             readOnly={readOnly}
-                                            stageSize={stageSize}
-                                            onOpenCustomExtensionModal={onOpenCustomExtensionModal}
-                                            theme={theme}
-                                            vm={vm}
+                                            onOpenExtensionLibrary={onOpenExtensionLibrary}
                                         />
-                                    </Box>
-                                    <Box className={styles.watermark}>
-                                        <Watermark />
-                                    </Box>
-                                </TabPanel>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    {costumesTabVisible ? <CostumeTab
-                                        readOnly={readOnly}
-                                        vm={vm}
-                                    /> : null}
-                                </TabPanel>
-                                <TabPanel className={tabClassNames.tabPanel}>
-                                    {soundsTabVisible ? <SoundTab
-                                        readOnly={readOnly}
-                                        vm={vm}
-                                    /> : null}
-                                </TabPanel>
+                                    )}
+                                </Box>
                             </Tabs>
-                            {backpackVisible ? (
-                                <Backpack host={backpackHost} />
-                            ) : null}
-                            {!isPlayerOnly && !readOnly && (
-                                <EditorDock
-                                    hasBackpack={backpackVisible && Boolean(backpackHost)}
-                                    isRtl={isRtl}
-                                    key={intl.locale}
-                                    mobileLayout={mobileLayout}
-                                    readOnly={readOnly}
-                                    onOpenBackdropLibrary={onOpenBackdropLibrary}
-                                    onOpenExtensionLibrary={onOpenExtensionLibrary}
-                                    onOpenSpriteLibrary={onOpenSpriteLibrary}
-                                />
-                            )}
                         </Box>
 
-                        <Box className={classNames(styles.stageAndTargetWrapper, styles[stageSize])}>
+                        {splitEnabled && <StageDivider
+                            maxWidth={maxWidth}
+                            width={canvasBounds ? canvasBounds.width : Math.max(getMinWidth(stageSize),
+                                getStageDimensions(stageSize, customStageSize, false).width)}
+                            onResize={onResizeStage}
+                        />}
+                        <Box className={classNames(styles.stageAndTargetWrapper, styles[paneSize])}>
                             <Box
                                 className={styles.stagePreviewHost}
                                 componentRef={setStagePreviewHost}
                             />
                             {createPortal(
                                 <StageWrapper
-                                    availableSize={mobileLayout ? previewSize : null}
+                                    availableSize={availableSize}
                                     inScenePanel={previewInLibrary}
                                     isFullScreen={isFullScreen}
                                     isRendererSupported={isRendererSupported()}
                                     isRtl={isRtl}
                                     readOnly={readOnly}
-                                    stageSize={stageSize}
+                                    stageSize={paneSize}
                                     vm={vm}
                                 />,
                                 previewMount
@@ -571,7 +624,7 @@ const GUIComponent = props => {
                                 <TargetPane
                                     mobilePanel={mobileLayout ? mobilePanel : undefined}
                                     readOnly={readOnly}
-                                    stageSize={stageSize}
+                                    stageSize={paneSize}
                                     vm={vm}
                                 />,
                                 targetsMount
@@ -641,10 +694,9 @@ GUIComponent.propTypes = {
     onClickPackager: PropTypes.func,
     onClickLogo: PropTypes.func,
     onCloseAccountNav: PropTypes.func,
-    onOpenBackdropLibrary: PropTypes.func,
     onOpenCustomExtensionModal: PropTypes.func,
+    extensionLibraryVisible: PropTypes.bool,
     onOpenExtensionLibrary: PropTypes.func,
-    onOpenSpriteLibrary: PropTypes.func,
     onLogOut: PropTypes.func,
     onOpenRegistration: PropTypes.func,
     onRequestCloseBackdropLibrary: PropTypes.func,
@@ -667,6 +719,8 @@ GUIComponent.propTypes = {
     showSaveFilePicker: PropTypes.func,
     soundsTabVisible: PropTypes.bool,
     stageSizeMode: PropTypes.oneOf(Object.keys(STAGE_SIZE_MODES)),
+    stageDisplayWidth: PropTypes.number,
+    onResizeStage: PropTypes.func.isRequired,
     targetIsStage: PropTypes.bool,
     telemetryModalVisible: PropTypes.bool,
     theme: PropTypes.instanceOf(Theme),
@@ -710,9 +764,11 @@ const mapStateToProps = state => ({
     // This is the button's mode, as opposed to the actual current state
     blocksId: state.scratchGui.timeTravel.year.toString(),
     stageSizeMode: state.scratchGui.stageSize.stageSize,
+    stageDisplayWidth: state.scratchGui.stageSize.displayWidth,
     theme: state.scratchGui.theme.theme
 });
 
 export default injectIntl(connect(
-    mapStateToProps
+    mapStateToProps,
+    {onResizeStage: setStageDisplayWidth}
 )(GUIComponent));

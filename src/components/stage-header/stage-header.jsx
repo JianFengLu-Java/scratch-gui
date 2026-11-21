@@ -86,6 +86,7 @@ const StageHeaderComponent = function (props) {
     let header = null;
 
     const stageDimensions = getStageDimensions(stageSize, customStageSize, isFullScreen || isEmbedded, availableSize);
+    const activePreset = availableSize && stageSize !== STAGE_DISPLAY_SIZES.mobile ? null : stageSizeMode;
 
     if (isFullScreen || isEmbedded) {
         const settingsButton = isEmbedded && enableSettingsButton ? (
@@ -169,7 +170,7 @@ const StageHeaderComponent = function (props) {
                                 handleClick: onSetStageSmall,
                                 icon: smallStageIcon,
                                 iconClassName: styles.stageButtonIcon,
-                                isSelected: stageSizeMode === STAGE_SIZE_MODES.small,
+                                isSelected: activePreset === STAGE_SIZE_MODES.small,
                                 title: props.intl.formatMessage(messages.smallStageSizeMessage)
                             },
                             ...(showFixedLargeSize ? [
@@ -177,7 +178,7 @@ const StageHeaderComponent = function (props) {
                                     handleClick: onSetStageLarge,
                                     icon: largeStageIcon,
                                     iconClassName: styles.stageButtonIcon,
-                                    isSelected: stageSizeMode === STAGE_SIZE_MODES.large,
+                                    isSelected: activePreset === STAGE_SIZE_MODES.large,
                                     title: props.intl.formatMessage(messages.largeStageSizeMessage)
                                 }
                             ] : []),
@@ -185,7 +186,7 @@ const StageHeaderComponent = function (props) {
                                 handleClick: onSetStageFull,
                                 icon: showFixedLargeSize ? fullStageIcon : largeStageIcon,
                                 iconClassName: styles.stageButtonIcon,
-                                isSelected: stageSizeMode === STAGE_SIZE_MODES.full,
+                                isSelected: activePreset === STAGE_SIZE_MODES.full,
                                 title: props.intl.formatMessage(messages.fullStageSizeMessage)
                             }
                         ]}
@@ -197,12 +198,12 @@ const StageHeaderComponent = function (props) {
                 className={styles.stageHeaderWrapper}
                 // + 2 px because the stage will have 2 pixels of border around it
                 style={stageSize === STAGE_DISPLAY_SIZES.mobile ? {width: '100%', minWidth: 0} :
-                    {minWidth: `${Math.max(stageDimensions.width, getMinWidth(stageSize)) + 2}px`}}
+                    {minWidth: `${Math.max(stageDimensions.width, getMinWidth(stageSize, availableSize)) + 2}px`}}
             >
                 <Box className={styles.stageMenuWrapper}>
                     <Controls
                         vm={vm}
-                        isSmall={stageSizeMode === STAGE_SIZE_MODES.small}
+                        isSmall={(activePreset || stageSize) === STAGE_DISPLAY_SIZES.small}
                     />
                     <div
                         className={styles.stageSizeRow}

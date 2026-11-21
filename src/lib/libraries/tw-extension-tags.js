@@ -1,7 +1,7 @@
-import {APP_NAME} from '../brand';
+import {planetPlatform} from '../planet-project-platform';
 
-// Because there are all brand names, it is unnecessary for them to be translatable.
 export default [
     {tag: 'scratch', intlLabel: 'Scratch'},
-    {tag: 'tw', intlLabel: APP_NAME}
+    {tag: 'tw', intlLabel: 'TurboWarp'},
+    {tag: 'planet', intlLabel: `${planetPlatform.name}官方`}
 ];

@@ -5,10 +5,12 @@ import {useGSAP} from '@gsap/react';
 import {ArrowLeftIcon, XIcon} from 'lucide-react';
 import PropTypes from 'prop-types';
 import React from 'react';
+import {createPortal} from 'react-dom';
 
 import {registerDockPanel} from '../../lib/dock-panel-manager';
 import {getMobilePanelBounds} from '../../lib/dock-panel-viewport';
 
+import DockPanelHeading from './dock-panel-heading.jsx';
 import styles from './dock-panel.css';
 
 const VIEWPORT_INSET = 8;
@@ -35,15 +37,16 @@ const DockPanel = ({
     appearance,
     children,
     className,
-    description,
     dragLabel,
-    icon: Icon,
+    illustration,
     leading,
     mobileFullScreen,
     onClose,
     panelId,
     title
 }) => {
+    const slot = document.querySelector('[data-editor-dock-panel-slot]');
+    const embedded = Boolean(slot && slot.nodeType === 1);
     const panelRef = React.useRef(null);
     const dragHandleRef = React.useRef(null);
     const registrationRef = React.useRef(null);
@@ -78,11 +81,23 @@ const DockPanel = ({
     }, [panelId]);
 
     React.useLayoutEffect(() => {
-        if (mobileLayout && registrationRef.current) registrationRef.current.closeOthers();
-    }, [mobileLayout, panelId]);
+        if ((embedded || mobileLayout) && registrationRef.current) registrationRef.current.closeOthers();
+        if (embedded) window.dispatchEvent(new CustomEvent('planet-dock-panel-mounted'));
+    }, [embedded, mobileLayout, panelId]);
 
     React.useLayoutEffect(() => {
-        if (!mobileLayout) return () => {};
+        if (!embedded) return undefined;
+        const trigger = document.activeElement;
+        const panel = panelRef.current;
+        return () => {
+            if (panel.contains(document.activeElement) && trigger && trigger.isConnected) {
+                trigger.focus({preventScroll: true});
+            }
+        };
+    }, [embedded]);
+
+    React.useLayoutEffect(() => {
+        if (embedded || !mobileLayout) return () => {};
         const panel = panelRef.current;
         const trigger = document.activeElement;
         const viewport = window.visualViewport;
@@ -162,10 +177,10 @@ const DockPanel = ({
                 trigger.focus({preventScroll: true});
             }
         };
-    }, [mobileLayout, mobileFullScreen]);
+    }, [embedded, mobileLayout, mobileFullScreen]);
 
     useGSAP(() => {
-        if (mobileLayout) return;
+        if (embedded || mobileLayout) return;
         const calculateBounds = (currentX = 0, currentY = 0) => {
             const panel = panelRef.current;
             const rect = panel.getBoundingClientRect();
@@ -213,11 +228,10 @@ const DockPanel = ({
             draggable.kill();
             matchMedia.revert();
         };
-    }, {scope: panelRef, dependencies: [mobileLayout], revertOnUpdate: true});
+    }, {scope: panelRef, dependencies: [embedded, mobileLayout], revertOnUpdate: true});
 
     const titleId = `planet-dock-panel-${panelId}-title`;
-    const descriptionId = description ? `planet-dock-panel-${panelId}-description` : null;
-    const fullScreen = mobileLayout && mobileFullScreen;
+    const fullScreen = !embedded && mobileLayout && mobileFullScreen;
     const closeButton = (
         <button
             aria-label={fullScreen ? '返回编辑器' : `关闭${title}`}
@@ -230,9 +244,9 @@ const DockPanel = ({
         </button>
     );
 
-    return (
+    const content = (
         <React.Fragment>
-            {mobileLayout && (
+            {mobileLayout && !embedded && (
                 <div
                     aria-hidden="true"
                     className={styles.backdrop}
@@ -240,17 +254,17 @@ const DockPanel = ({
                 />
             )}
             <section
-                aria-describedby={descriptionId}
                 aria-labelledby={titleId}
-                aria-modal={mobileLayout ? 'true' : 'false'}
+                aria-modal={mobileLayout && !embedded ? 'true' : 'false'}
                 className={classNames(styles.panel, {
+                    [styles.embedded]: embedded,
                     [styles.conversation]: appearance === 'conversation',
-                    [styles.mobileSheet]: mobileLayout,
+                    [styles.mobileSheet]: mobileLayout && !embedded,
                     [styles.mobileFullScreen]: fullScreen
                 }, className)}
                 data-dock-panel={panelId}
                 ref={panelRef}
-                role="dialog"
+                role={embedded ? 'region' : 'dialog'}
                 tabIndex={-1}
                 onFocusCapture={activatePanel}
                 onMouseDownCapture={activatePanel}
@@ -261,17 +275,11 @@ const DockPanel = ({
                     <header className={styles.header}>
                         {fullScreen ? closeButton : null}
                         <div
-                            aria-label={mobileLayout ? null : dragLabel}
+                            aria-label={embedded || mobileLayout ? null : dragLabel}
                             className={styles.dragHandle}
                             ref={dragHandleRef}
                         >
-                            {Icon && !fullScreen ? (
-                                <span className={styles.headerIcon}><Icon aria-hidden="true" /></span>
-                            ) : null}
-                            <div className={styles.headerCopy}>
-                                <h2 id={titleId}>{title}</h2>
-                                {description ? <p id={descriptionId}>{description}</p> : null}
-                            </div>
+                            <DockPanelHeading id={titleId} illustration={illustration}>{title}</DockPanelHeading>
                         </div>
                         <div className={styles.headerActions}>
                             {actions}
@@ -283,6 +291,7 @@ const DockPanel = ({
             </section>
         </React.Fragment>
     );
+    return embedded ? createPortal(content, slot) : content;
 };
 
 DockPanel.propTypes = {
@@ -290,9 +299,8 @@ DockPanel.propTypes = {
     appearance: PropTypes.oneOf(['default', 'conversation']),
     children: PropTypes.node.isRequired,
     className: PropTypes.string,
-    description: PropTypes.string,
     dragLabel: PropTypes.string.isRequired,
-    icon: PropTypes.elementType,
+    illustration: PropTypes.string,
     leading: PropTypes.node,
     mobileFullScreen: PropTypes.bool,
     onClose: PropTypes.func.isRequired,
@@ -304,8 +312,7 @@ DockPanel.defaultProps = {
     actions: null,
     appearance: 'default',
     className: null,
-    description: null,
-    icon: null,
+    illustration: null,
     leading: null,
     mobileFullScreen: false
 };

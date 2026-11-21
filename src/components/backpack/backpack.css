@@ -67,7 +67,6 @@
 }
 .destination label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .destination label > span { flex: none; color: var(--tw-dialog-muted-foreground); }
-.destination > span { color: var(--tw-dialog-muted-foreground); font-size: 10px; }
 .destination select {
     flex: 1;
     min-width: 0;
@@ -147,4 +146,14 @@
 
 .more:focus-visible {
     box-shadow: 0 0 0 2px var(--tw-dialog-ring, #a3a3a3);
+}
+
+[data-editor-dock-panel-slot] .destination, [data-editor-dock-panel-slot] .import-bar,
+[data-editor-dock-panel-slot] .backpack-list-inner { padding-inline: var(--dock-inset); gap: var(--dock-gap); }
+[data-editor-dock-panel-slot] .destination, [data-editor-dock-panel-slot] .import-copy strong,
+[data-editor-dock-panel-slot] .import-button, [data-editor-dock-panel-slot] .status-message { font-size: var(--dock-text); }
+[data-editor-dock-panel-slot] .import-copy span { font-size: var(--dock-caption); }
+[data-editor-dock-panel-slot] .destination select, [data-editor-dock-panel-slot] .import-button {
+    min-height: var(--dock-control);
+    border-radius: var(--dock-radius);
 }

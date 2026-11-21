@@ -31,7 +31,7 @@
 .extension-actions {
     display: flex;
     align-items: center;
-    justify-content: space-between;
+    justify-content: flex-end;
     gap: .75rem;
     width: 100%;
     margin-top: auto;
@@ -285,8 +285,8 @@
     display: block;
 }
 
-@media (max-width: 1023px) {
-    .library-item-extension {
+@container extension-catalog (max-width: 1023px) {
+    .library-item-extension:not(.hidden) {
         display: grid;
         grid-template-columns: 56px minmax(0, 1fr) auto;
         align-items: center;
@@ -377,7 +377,7 @@
     }
 
     .library-item-extension .extension-toggle {
-        min-height: 44px;
+        min-height: var(--dock-control, 44px);
         min-width: 5rem;
         padding: .5rem;
         font-size: .75rem;
@@ -428,4 +428,18 @@
     .library-item-extension:hover {
         box-shadow: none;
     }
+}
+
+.library-item-extension button.library-item-name {
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: inherit;
+    cursor: pointer;
+}
+.library-item-extension button.library-item-name:focus-visible {
+    outline: 2px solid var(--tw-dialog-ring);
+    outline-offset: 2px;
 }

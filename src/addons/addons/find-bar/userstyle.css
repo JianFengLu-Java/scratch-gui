@@ -2,12 +2,12 @@
 
 .sa-find-bar {
   display: flex;
-  flex: 1;
+  flex: 0 0 9rem;
   align-items: center;
   min-width: 0;
   white-space: nowrap;
   font-family: "Helvetica Neue", Helvetica, Arial, sans-serif;
-  width: auto;
+  width: 9rem;
   height: 100%;
   margin: 0;
   padding-inline: 0.25rem 0.5rem;
@@ -53,15 +53,6 @@
 .sa-find-dropdown-out:focus-within {
   border-color: var(--tw-dialog-ring);
   box-shadow: 0 0 0 3px var(--tw-dialog-accent);
-}
-
-/* We need to modify Scratch styles so that the place where the find bar is injected */
-/* has actually correct size information, which is used to make the find bar not cover up controls */
-[class*="gui_tab-list_"] {
-  width: 100%;
-}
-[class*="gui_tab_"] {
-  flex-grow: 0;
 }
 
 .sa-find-input {
@@ -216,7 +207,7 @@
   color: #ffff80;
 }
 
-@media (max-width: 1023px) {
+@container editor-header (max-width: 1250px) {
   .sa-find-bar {
     flex: 0 0 28px;
     width: 28px;
@@ -233,7 +224,7 @@
     border: 1px solid transparent;
     border-radius: 5px;
     background: transparent;
-    color: var(--tw-dialog-muted-foreground);
+    color: var(--tw-topbar-muted-foreground);
     cursor: pointer;
     touch-action: manipulation;
   }
@@ -261,10 +252,11 @@
 
   .sa-find-open .sa-find-wrapper {
     display: block;
-    position: fixed;
-    top: 48px;
-    inset-inline: 4px;
-    width: calc(100% - 8px);
+    position: absolute;
+    z-index: 1;
+    top: calc(100% + 2px);
+    inset-inline-start: 4px;
+    width: min(16rem, calc(100cqw - 8px));
     max-width: none;
     height: 36px;
   }
@@ -290,4 +282,15 @@
   }
 
   .sa-find-dropdown { max-height: min(60dvh, 20rem); }
+}
+
+@container editor-header (min-width: 600px) and (max-width: 1250px) {
+  .sa-find-bar { position: relative; }
+  .sa-find-open .sa-find-wrapper {
+    position: absolute;
+    top: calc(100% + 2px);
+    inset-inline: auto 0;
+    z-index: 1;
+    width: 16rem;
+  }
 }

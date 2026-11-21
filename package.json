@@ -11,6 +11,7 @@
   },
   "main": "./dist/scratch-gui.js",
   "scripts": {
+    "prebuild": "node scripts/build-assistant-extension-catalog.js",
     "build": "npm run clean && webpack --colors --bail",
     "build:site": "ROOT=/create/ ROUTING_STYLE=wildcard npm run build",
     "clean": "rimraf ./build && mkdirp build && rimraf ./dist && mkdirp dist",
@@ -33,6 +34,7 @@
     }
   },
   "dependencies": {
+    "acorn": "8.15.0",
     "@gsap/react": "2.0.2",
     "@microbit/microbit-universal-hex": "0.2.2",
     "@shadcn/react": "^0.3.0",

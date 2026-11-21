@@ -2,6 +2,7 @@ import React from 'react';
 import TestRenderer, {act} from 'react-test-renderer';
 import {shallow} from 'enzyme';
 
+import ExpandableTabs from '../../../src/components/editor-dock/expandable-tabs';
 import EditorMoreMenu from '../../../src/components/editor-dock/editor-more-menu';
 import EditorDock from '../../../src/components/editor-dock/editor-dock';
 
@@ -57,7 +58,7 @@ describe('mobile More menu', () => {
         expect(listeners.size).toBe(0);
     });
 
-    test('dismisses on Escape, close button or outside pointer with appropriate focus', () => {
+    test('dismisses on Escape, close button or leaving the menu by keyboard', () => {
         act(() => {
             renderer = TestRenderer.create(<EditorMoreMenu open triggerRef={{current: trigger}} onClose={close} />,
                 {createNodeMock: () => panel});
@@ -66,32 +67,32 @@ describe('mobile More menu', () => {
         listeners.get('keydown')(event);
         expect(event.preventDefault).toHaveBeenCalled();
         expect(trigger.focus).toHaveBeenCalled();
-        listeners.get('pointerdown')({target: inside});
-        listeners.get('pointerdown')({target: trigger});
+        listeners.get('focusin')({target: inside});
+        listeners.get('focusin')({target: trigger});
         expect(close).toHaveBeenCalledTimes(1);
-        listeners.get('pointerdown')({target: {}});
+        listeners.get('focusin')({target: {}});
         expect(close).toHaveBeenCalledTimes(2);
         renderer.root.findByType('button').props.onClick();
         expect(close).toHaveBeenCalledTimes(3);
     });
 
-    test('opens mobile tools through More and closes it before opening extensions', () => {
+    test('keeps tools on the tab bar and closes More before opening extensions', () => {
         const extension = jest.fn();
         const wrapper = shallow(<EditorDock mobileLayout onOpenExtensionLibrary={extension}
             onOpenSpriteLibrary={jest.fn()} onOpenBackdropLibrary={jest.fn()} />);
         wrapper.find('button[aria-label="更多"]').simulate('click', {currentTarget: {}});
-        expect(wrapper.find(EditorMoreMenu).prop('open')).toBe(true);
+        expect(wrapper.find(ExpandableTabs).dive().find(EditorMoreMenu).prop('open')).toBe(true);
         expect(wrapper.find('button[aria-label="项目聊天（需协作模式）"]').prop('disabled')).toBe(true);
         wrapper.find('button[aria-label="扩展"]').simulate('click', {currentTarget: {}});
         expect(extension).toHaveBeenCalledTimes(1);
-        expect(wrapper.find(EditorMoreMenu).prop('open')).toBe(false);
+        expect(wrapper.find(ExpandableTabs).dive().find(EditorMoreMenu).prop('open')).toBe(false);
         wrapper.unmount();
     });
 
     test('leaves desktop tools directly accessible', () => {
         const wrapper = shallow(<EditorDock onOpenExtensionLibrary={jest.fn()}
             onOpenSpriteLibrary={jest.fn()} onOpenBackdropLibrary={jest.fn()} />);
-        expect(wrapper.find(EditorMoreMenu)).toHaveLength(0);
+        expect(wrapper.find(ExpandableTabs).dive().find(EditorMoreMenu)).toHaveLength(0);
         expect(wrapper.find('button[aria-label="更多"]')).toHaveLength(0);
         expect(wrapper.find('button[aria-label="扩展"]')).toHaveLength(1);
         wrapper.unmount();

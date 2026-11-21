@@ -1,7 +1,7 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import bindAll from 'lodash.bindall';
-import {defineMessages, intlShape, injectIntl} from 'react-intl';
+import {intlShape, injectIntl} from 'react-intl';
 import VM from 'scratch-vm';
 
 import AssetPanel from '../components/asset-panel/asset-panel.jsx';
@@ -14,10 +14,8 @@ import {emptyCostume} from '../lib/empty-assets';
 import sharedMessages from '../lib/shared-messages';
 import downloadBlob from '../lib/download-blob';
 
-import {
-    openCostumeLibrary,
-    openBackdropLibrary
-} from '../reducers/modals';
+import {openCostumeLibrary} from '../reducers/modals';
+import {PLANET_EDITOR_RESOURCE_COMMAND_EVENT} from '../lib/editor-dock-events';
 
 import {
     activateTab,
@@ -27,49 +25,7 @@ import {
 import {setRestore} from '../reducers/restore-deletion';
 import {showStandardAlert, closeAlertWithId} from '../reducers/alerts';
 
-import addLibraryBackdropIcon from '../components/asset-panel/icon--add-backdrop-lib.svg';
-import addLibraryCostumeIcon from '../components/asset-panel/icon--add-costume-lib.svg';
-import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
-import paintIcon from '../components/action-menu/icon--paint.svg';
-import surpriseIcon from '../components/action-menu/icon--surprise.svg';
-import searchIcon from '../components/action-menu/icon--search.svg';
-
-import {getCostumeLibrary, getBackdropLibrary} from '../lib/libraries/tw-async-libraries';
-
-let messages = defineMessages({
-    addLibraryBackdropMsg: {
-        defaultMessage: 'Choose a Backdrop',
-        description: 'Button to add a backdrop in the editor tab',
-        id: 'gui.costumeTab.addBackdropFromLibrary'
-    },
-    addLibraryCostumeMsg: {
-        defaultMessage: 'Choose a Costume',
-        description: 'Button to add a costume in the editor tab',
-        id: 'gui.costumeTab.addCostumeFromLibrary'
-    },
-    addBlankCostumeMsg: {
-        defaultMessage: 'Paint',
-        description: 'Button to add a blank costume in the editor tab',
-        id: 'gui.costumeTab.addBlankCostume'
-    },
-    addSurpriseCostumeMsg: {
-        defaultMessage: 'Surprise',
-        description: 'Button to add a surprise costume in the editor tab',
-        id: 'gui.costumeTab.addSurpriseCostume'
-    },
-    addFileBackdropMsg: {
-        defaultMessage: 'Upload Backdrop',
-        description: 'Button to add a backdrop by uploading a file in the editor tab',
-        id: 'gui.costumeTab.addFileBackdrop'
-    },
-    addFileCostumeMsg: {
-        defaultMessage: 'Upload Costume',
-        description: 'Button to add a costume by uploading a file in the editor tab',
-        id: 'gui.costumeTab.addFileCostume'
-    }
-});
-
-messages = {...messages, ...sharedMessages};
+import {getCostumeLibrary} from '../lib/libraries/tw-async-libraries';
 
 class CostumeTab extends React.Component {
     constructor (props) {
@@ -82,8 +38,7 @@ class CostumeTab extends React.Component {
             'handleNewCostume',
             'handleNewBlankCostume',
             'handleSurpriseCostume',
-            'handleSurpriseBackdrop',
-            'handleFileUploadClick',
+            'handleDockCommand',
             'handleCostumeUpload',
             'handleDrop',
             'setFileInput'
@@ -99,6 +54,9 @@ class CostumeTab extends React.Component {
         } else {
             this.state = {selectedCostumeIndex: 0};
         }
+    }
+    componentDidMount () {
+        window.addEventListener(PLANET_EDITOR_RESOURCE_COMMAND_EVENT, this.handleDockCommand);
     }
     componentWillReceiveProps (nextProps) {
         const {
@@ -128,6 +86,19 @@ class CostumeTab extends React.Component {
             this.setState({selectedCostumeIndex: target.currentCostume});
         }
     }
+    componentWillUnmount () {
+        window.removeEventListener(PLANET_EDITOR_RESOURCE_COMMAND_EVENT, this.handleDockCommand);
+    }
+    handleDockCommand ({detail}) {
+        const target = this.props.vm.editingTarget;
+        if (this.props.readOnly || !target || target.isStage || !detail) return;
+        switch (detail.command) {
+        case 'costume-library': return this.props.onNewLibraryCostumeClick();
+        case 'costume-paint': return this.handleNewBlankCostume();
+        case 'costume-surprise': return this.handleSurpriseCostume();
+        case 'costume-upload': return this.fileInput.click();
+        }
+    }
     handleSelectCostume (costumeIndex) {
         this.props.vm.editingTarget.setCostume(costumeIndex);
         this.setState({selectedCostumeIndex: costumeIndex});
@@ -149,50 +120,28 @@ class CostumeTab extends React.Component {
         ], {type: item.asset.assetType.contentType});
         downloadBlob(`${item.name}.${item.asset.dataFormat}`, blob);
     }
-    handleNewCostume (costume, fromCostumeLibrary, targetId) {
+    handleNewCostume (costume, targetId) {
         const costumes = Array.isArray(costume) ? costume : [costume];
-
-        return Promise.all(costumes.map(c => {
-            if (fromCostumeLibrary) {
-                return this.props.vm.addCostumeFromLibrary(c.md5, c);
-            }
-            // If targetId is falsy, VM should default it to editingTarget.id
-            // However, targetId should be provided to prevent #5876,
-            // if making new costume takes a while
-            return this.props.vm.addCostume(c.md5, c, targetId);
-        }));
+        return Promise.all(costumes.map(c => this.props.vm.addCostume(c.md5, c, targetId)));
     }
     handleNewBlankCostume () {
-        const name = this.props.vm.editingTarget.isStage ?
-            this.props.intl.formatMessage(messages.backdrop, {index: 1}) :
-            this.props.intl.formatMessage(messages.costume, {index: 1});
-        this.handleNewCostume(emptyCostume(name));
+        const name = this.props.intl.formatMessage(sharedMessages.costume, {index: 1});
+        return this.handleNewCostume(emptyCostume(name), this.props.vm.editingTarget.id);
     }
     async handleSurpriseCostume () {
-        const costumeLibraryContent = await getCostumeLibrary();
-        const item = costumeLibraryContent[Math.floor(Math.random() * costumeLibraryContent.length)];
-        const vmCostume = {
+        const vm = this.props.vm;
+        const targetId = vm.editingTarget.id;
+        const library = await getCostumeLibrary();
+        if (!library.length || !vm.runtime.getTargetById(targetId)) return;
+        const item = library[Math.floor(Math.random() * library.length)];
+        // Library rotation centers use the VM's version-2 convention.
+        return vm.addCostume(item.md5ext, {
             name: item.name,
-            md5: item.md5ext,
             rotationCenterX: item.rotationCenterX,
             rotationCenterY: item.rotationCenterY,
             bitmapResolution: item.bitmapResolution,
             skinId: null
-        };
-        this.handleNewCostume(vmCostume, true /* fromCostumeLibrary */);
-    }
-    async handleSurpriseBackdrop () {
-        const backdropLibraryContent = await getBackdropLibrary();
-        const item = backdropLibraryContent[Math.floor(Math.random() * backdropLibraryContent.length)];
-        const vmCostume = {
-            name: item.name,
-            md5: item.md5ext,
-            rotationCenterX: item.rotationCenterX,
-            rotationCenterY: item.rotationCenterY,
-            bitmapResolution: item.bitmapResolution,
-            skinId: null
-        };
-        this.handleNewCostume(vmCostume);
+        }, targetId, 2);
     }
     handleCostumeUpload (e) {
         const vm = this.props.vm;
@@ -203,16 +152,13 @@ class CostumeTab extends React.Component {
                 vmCostumes.forEach((costume, i) => {
                     costume.name = `${fileName}${i ? i + 1 : ''}`;
                 });
-                this.handleNewCostume(vmCostumes, false, targetId).then(() => {
+                this.handleNewCostume(vmCostumes, targetId).then(() => {
                     if (fileIndex === fileCount - 1) {
                         this.props.onCloseImporting();
                     }
                 });
             }, this.props.onCloseImporting);
         }, this.props.onCloseImporting);
-    }
-    handleFileUploadClick () {
-        this.fileInput.click();
     }
     handleDrop (dropInfo) {
         if (dropInfo.dragType === DragConstants.COSTUME) {
@@ -245,29 +191,13 @@ class CostumeTab extends React.Component {
         return `${Math.ceil(size[0] / resolution)} x ${Math.ceil(size[1] / resolution)}`;
     }
     render () {
-        const {
-            dispatchUpdateRestore, // eslint-disable-line no-unused-vars
-            intl,
-            isRtl,
-            onNewLibraryBackdropClick,
-            onNewLibraryCostumeClick,
-            readOnly,
-            vm
-        } = this.props;
+        const {isRtl, readOnly, vm} = this.props;
 
         if (!vm.editingTarget) {
             return null;
         }
 
-        const isStage = vm.editingTarget.isStage;
         const target = vm.editingTarget.sprite;
-
-        const addLibraryMessage = isStage ? messages.addLibraryBackdropMsg : messages.addLibraryCostumeMsg;
-        const addFileMessage = isStage ? messages.addFileBackdropMsg : messages.addFileCostumeMsg;
-        const addSurpriseFunc = isStage ? this.handleSurpriseBackdrop : this.handleSurpriseCostume;
-        const addLibraryFunc = isStage ? onNewLibraryBackdropClick : onNewLibraryCostumeClick;
-        const addLibraryIcon = isStage ? addLibraryBackdropIcon : addLibraryCostumeIcon;
-
         const costumeData = target.costumes ? target.costumes.map(costume => ({
             name: costume.name,
             asset: costume.asset,
@@ -276,37 +206,7 @@ class CostumeTab extends React.Component {
         })) : [];
         return (
             <AssetPanel
-                buttons={readOnly ? [] : [
-                    {
-                        title: intl.formatMessage(addLibraryMessage),
-                        img: addLibraryIcon,
-                        onClick: addLibraryFunc
-                    },
-                    {
-                        title: intl.formatMessage(addFileMessage),
-                        img: fileUploadIcon,
-                        onClick: this.handleFileUploadClick,
-                        fileAccept: '.svg, .png, .bmp, .jpg, .jpeg, .jfif, .webp, .gif',
-                        fileChange: this.handleCostumeUpload,
-                        fileInput: this.setFileInput,
-                        fileMultiple: true
-                    },
-                    {
-                        title: intl.formatMessage(messages.addSurpriseCostumeMsg),
-                        img: surpriseIcon,
-                        onClick: addSurpriseFunc
-                    },
-                    {
-                        title: intl.formatMessage(messages.addBlankCostumeMsg),
-                        img: paintIcon,
-                        onClick: this.handleNewBlankCostume
-                    },
-                    {
-                        title: intl.formatMessage(addLibraryMessage),
-                        img: searchIcon,
-                        onClick: addLibraryFunc
-                    }
-                ]}
+                resourceKind={vm.editingTarget.isStage ? 'backdrop' : 'costume'}
                 dragType={DragConstants.COSTUME}
                 isRtl={isRtl}
                 items={costumeData}
@@ -319,6 +219,14 @@ class CostumeTab extends React.Component {
                 onExportClick={readOnly ? null : this.handleExportCostume}
                 onItemClick={this.handleSelectCostume}
             >
+                {!readOnly && <input
+                    accept=".svg,.png,.bmp,.jpg,.jpeg,.jfif,.webp,.gif"
+                    hidden
+                    multiple
+                    ref={this.setFileInput}
+                    type="file"
+                    onChange={this.handleCostumeUpload}
+                />}
                 {target.costumes ?
                     <PaintEditorWrapper
                         selectedCostumeIndex={this.state.selectedCostumeIndex}
@@ -337,7 +245,6 @@ CostumeTab.propTypes = {
     isRtl: PropTypes.bool,
     onActivateSoundsTab: PropTypes.func.isRequired,
     onCloseImporting: PropTypes.func.isRequired,
-    onNewLibraryBackdropClick: PropTypes.func.isRequired,
     onNewLibraryCostumeClick: PropTypes.func.isRequired,
     onShowImporting: PropTypes.func.isRequired,
     readOnly: PropTypes.bool,
@@ -368,14 +275,7 @@ const mapStateToProps = state => ({
 
 const mapDispatchToProps = dispatch => ({
     onActivateSoundsTab: () => dispatch(activateTab(SOUNDS_TAB_INDEX)),
-    onNewLibraryBackdropClick: e => {
-        e.preventDefault();
-        dispatch(openBackdropLibrary());
-    },
-    onNewLibraryCostumeClick: e => {
-        e.preventDefault();
-        dispatch(openCostumeLibrary());
-    },
+    onNewLibraryCostumeClick: () => dispatch(openCostumeLibrary()),
     dispatchUpdateRestore: restoreState => {
         dispatch(setRestore(restoreState));
     },

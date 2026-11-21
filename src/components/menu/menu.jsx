@@ -12,6 +12,7 @@ const handleMenuKeyDown = event => {
     const items = getDirectMenuItems(event.currentTarget);
     if (!items.length) return;
     event.preventDefault();
+    event.stopPropagation();
     const currentIndex = items.indexOf(document.activeElement);
     let nextIndex;
     if (event.key === 'Home') nextIndex = 0;
@@ -24,9 +25,12 @@ const handleMenuKeyDown = event => {
 const handleMenuItemKeyDown = event => {
     if (event.key === 'Enter' || event.key === ' ') {
         event.preventDefault();
-        const link = event.currentTarget.querySelector('a');
-        if (link) link.click();
-        else event.currentTarget.click();
+        event.stopPropagation();
+        const item = event.currentTarget;
+        const control = item.querySelector(':scope > a, :scope > div:not([data-submenu])') || item;
+        control.click();
+        const firstChild = item.querySelector(':scope > [data-submenu] [role="menuitem"]');
+        if (firstChild && firstChild.offsetHeight) firstChild.focus();
     }
 };
 
@@ -63,6 +67,7 @@ MenuComponent.propTypes = {
 
 const Submenu = ({children, className, place, ...props}) => (
     <div
+        data-submenu
         className={classNames(
             styles.submenu,
             className,

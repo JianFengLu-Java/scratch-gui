@@ -20,6 +20,13 @@ const uri = path.resolve(__dirname, '../../build/index.html');
 
 let driver;
 
+const chooseCostumeAction = async label => {
+    await clickXpath('//button[@aria-label="添加造型"]');
+    await clickText(label, '*[@role="group" and @aria-label="添加造型"]');
+};
+
+const findCostumeFileInput = () => findByXpath(`//${scope.costumesTab}//input[@type="file"]`);
+
 describe('Working with costumes', () => {
     beforeAll(() => {
         driver = getDriver();
@@ -33,7 +40,7 @@ describe('Working with costumes', () => {
         await loadUri(uri);
         await driver.sleep(500);
         await clickText('Costumes');
-        await clickXpath('//button[@aria-label="Choose a Costume"]');
+        await chooseCostumeAction('从素材库选择');
         const el = await findByXpath("//input[@placeholder='Search']");
         await el.sendKeys('abb');
         await clickText('Abby-a'); // Should close the modal, then click the costumes in the selector
@@ -45,11 +52,7 @@ describe('Working with costumes', () => {
     test('Adding a costume by surprise button', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        await clickXpath('//button[@aria-label="Surprise"]');
+        await chooseCostumeAction('随机造型');
         const logs = await getLogs();
         await expect(logs).toEqual([]);
     });
@@ -57,11 +60,7 @@ describe('Working with costumes', () => {
     test('Adding a costume by paint button', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        await clickXpath('//button[@aria-label="Paint"]');
+        await chooseCostumeAction('绘制造型');
         const logs = await getLogs();
         await expect(logs).toEqual([]);
     });
@@ -121,11 +120,7 @@ describe('Working with costumes', () => {
     test('Adding an svg from file', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/100-100.svg'));
         await clickText('100-100', scope.costumesTab); // Name from filename
         await clickText('100 x 100', scope.costumesTab); // Size is right
@@ -136,11 +131,7 @@ describe('Working with costumes', () => {
     test('Adding a png from file (gh-3582)', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/gh-3582-png.png'));
         await clickText('gh-3582-png', scope.costumesTab);
         const logs = await getLogs();
@@ -150,11 +141,7 @@ describe('Working with costumes', () => {
     test('Adding a bmp from file', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/bmpfile.bmp'));
         await clickText('bmpfile', scope.costumesTab);
         const logs = await getLogs();
@@ -164,11 +151,7 @@ describe('Working with costumes', () => {
     test('Adding several costumes with a gif', async () => {
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/paddleball.gif'));
 
         await findByText('paddleball', scope.costumesTab);
@@ -188,7 +171,7 @@ describe('Working with costumes', () => {
             .window()
             .setSize(1244, 768); // Letters filter not visible at 1024 width
         await clickText('Costumes');
-        await clickXpath('//button[@aria-label="Choose a Costume"]');
+        await chooseCostumeAction('从素材库选择');
         await clickText('Letters');
         await clickText('Block-a', scope.modal); // Closes modal
         await rightClickText('Block-a', scope.costumesTab); // Make sure it is there
@@ -218,11 +201,7 @@ describe('Working with costumes', () => {
         ];
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(files.join('\n'));
 
         await findByText('gh-3582-png', scope.costumesTab);
@@ -235,11 +214,7 @@ describe('Working with costumes', () => {
     test('Load an invalid svg from scratch3 as costume', async () => { // eslint-disable-line no-disabled-tests
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/corrupt-from-scratch3.svg'));
         const costumeTile = await findByText('corrupt-from-scratch3', scope.costumesTab); // Name from filename
         const tileVisible = await costumeTile.isDisplayed();
@@ -249,11 +224,7 @@ describe('Working with costumes', () => {
     test('Load an invalid svg from scratch2 as costume', async () => { // eslint-disable-line no-disabled-tests
         await loadUri(uri);
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        const input = await findByXpath('//input[@type="file"]');
+        const input = await findCostumeFileInput();
         await input.sendKeys(path.resolve(__dirname, '../fixtures/scratch2-corrupted.svg'));
         const costumeTile = await findByText('scratch2-corrupted', scope.costumesTab); // Name from filename
         const tileVisible = await costumeTile.isDisplayed();

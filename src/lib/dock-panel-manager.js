@@ -97,3 +97,9 @@ export const registerDockPanel = (panelId, element, onClose) => {
         }
     });
 };
+
+export const closeDockPanels = container => {
+    for (const record of [...panelRecords.values()]) {
+        if (!container || container.contains(record.element)) record.onClose();
+    }
+};

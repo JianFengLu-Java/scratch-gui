@@ -14,6 +14,14 @@
     border-bottom: 0;
 }
 
+.sprite-action {
+    position: absolute;
+    inset-inline-end: 1rem;
+    bottom: .75rem;
+}
+@media (min-width: 1024px) {
+    .sprite-selector:has(.sprite-action) .items-wrapper { padding-bottom: 4.5rem; }
+}
 .file-input {
     display: none;
 }
@@ -167,12 +175,21 @@
 
 @media (max-width: 1023px) {
     :global([data-mobile-panel="scene"]) .sprite-selector.standalone { display: contents; }
+    :global([data-mobile-panel="scene"]) .sprite-action {
+        position: relative;
+        inset: auto;
+        grid-column: 1 / -1;
+        grid-row: 3;
+        justify-self: end;
+        align-self: center;
+    }
     :global([data-mobile-panel="scene"]) .scroll-wrapper {
         box-sizing: border-box;
         grid-column: 1 / -1;
         grid-row: 3;
         height: var(--tw-mobile-target-strip-height);
-        margin-inline-start: 72px;
+        margin-inline-start: 124px;
+        margin-inline-end: 52px;
         border: 0;
         border-radius: 0;
         background: transparent;

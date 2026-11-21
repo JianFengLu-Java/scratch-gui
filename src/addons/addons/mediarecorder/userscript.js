@@ -23,7 +23,7 @@ export default async ({ addon, console, msg }) => {
   const fileExtension = mimeType.split(";")[0].split("/")[1];
 
   while (true) {
-    const elem = await addon.tab.waitForElement('div[class*="menu-bar_file-group"] > div:last-child:not(.sa-record)', {
+    const elem = await addon.tab.waitForElement('[data-editor-addon-commands]', {
       markAsSeen: true,
       reduxEvents: ["scratch-gui/mode/SET_PLAYER", "fontsLoaded/SET_FONTS_LOADED", "scratch-gui/locales/SELECT_LOCALE"],
     });
@@ -328,10 +328,12 @@ export default async ({ addon, console, msg }) => {
       );
     };
     if (!recordElem) {
-      recordElem = Object.assign(document.createElement("div"), {
-        className: "sa-record " + elem.className,
+      recordElem = Object.assign(document.createElement("button"), {
+        type: "button",
+        className: "sa-record " + addon.tab.scratchClass("menu-bar_command-button"),
         textContent: msg("record"),
       });
+      recordElem.dataset.menuIcon = "record";
       recordElem.addEventListener("click", async () => {
         if (isRecording) {
           stopRecording();
@@ -345,6 +347,6 @@ export default async ({ addon, console, msg }) => {
         }
       });
     }
-    elem.parentElement.appendChild(recordElem);
+    elem.appendChild(recordElem);
   }
 };

@@ -7,9 +7,7 @@ import {
     emitPlanetAutosaveStatus,
     openPlanetWriteSession,
     PLANET_AUTOSAVE_REQUEST_EVENT,
-    planetCloudState,
-    savePlanetCloudAutosave,
-    sha256PlanetBlob
+    savePlanetCloudAutosave
 } from '../lib/planet-cloud-autosave';
 import {isPlanetProjectRoute} from '../lib/planet-project-loader';
 import {capturePlanetStageCover} from '../lib/planet-stage-cover';
@@ -30,6 +28,7 @@ class PlanetAutosaveManager extends React.Component {
         this.savedRevision = 0;
         this.saving = false;
         this.saveQueuedForce = false;
+        this.generation = 0;
         this.mounted = false;
         this.handleProjectChanged = this.handleProjectChanged.bind(this);
         this.handleRemoteProjectApplied = this.handleRemoteProjectApplied.bind(this);
@@ -58,6 +57,7 @@ class PlanetAutosaveManager extends React.Component {
         }
     }
     componentWillUnmount () {
+        this.generation++;
         this.mounted = false;
         this.clearTimers();
         this.props.vm.off('PROJECT_CHANGED', this.handleProjectChanged);
@@ -71,6 +71,8 @@ class PlanetAutosaveManager extends React.Component {
             String(this.props.projectId) !== '0';
     }
     reset () {
+        this.generation++;
+        this.saveQueued = false;
         this.clearTimers();
         this.presetApplied = false;
         this.changeRevision = 0;
@@ -129,14 +131,15 @@ class PlanetAutosaveManager extends React.Component {
     handleVisibilityChange () {
         if (document.visibilityState === 'hidden' && this.active()) this.save();
     }
-    async writeSessionToken () {
+    async writeSessionToken (projectId) {
         const expiresAt = this.editorSession && Date.parse(this.editorSession.expiresAt);
         if (this.editorSession && expiresAt > Date.now() + 30000) {
             return this.editorSession.sessionToken;
         }
         const session = await refreshPlanetSession();
-        this.editorSession = await openPlanetWriteSession(session, this.props.projectId);
-        return this.editorSession.sessionToken;
+        const editorSession = await openPlanetWriteSession(session, projectId);
+        if (projectId === this.props.projectId) this.editorSession = editorSession;
+        return editorSession.sessionToken;
     }
     async save (force = false) {
         if (!this.active() || (!force && this.changeRevision <= this.savedRevision)) return;
@@ -150,34 +153,29 @@ class PlanetAutosaveManager extends React.Component {
         this.debounceTimer = null;
         this.maxWaitTimer = null;
         this.saving = true;
+        const generation = this.generation;
         const capturedRevision = this.changeRevision;
         emitPlanetAutosaveStatus({status: 'saving'});
         try {
-            const content = await this.props.vm.saveProjectSb3();
-            const file = new File([content], `project-${this.props.projectId}.sb3`, {
-                type: 'application/x.scratch.sb3'
+            const projectId = this.props.projectId;
+            const files = this.props.vm.saveProjectSb3DontZip();
+            await savePlanetCloudAutosave({
+                projectId,
+                files,
+                getEditorSessionToken: () => {
+                    if (generation !== this.generation) throw new Error('项目已切换');
+                    return this.writeSessionToken(projectId);
+                },
+                captureCover: () => capturePlanetStageCover(this.props.vm, `project-${projectId}`, {compress: true})
             });
-            const contentSha256 = await sha256PlanetBlob(file);
-            if (force || planetCloudState(this.props.projectId).contentSha256 !== contentSha256) {
-                const stageCoverFile = await capturePlanetStageCover(
-                    this.props.vm,
-                    `project-${this.props.projectId}`,
-                    {compress: true}
-                );
-                await savePlanetCloudAutosave({
-                    contentSha256,
-                    editorSessionToken: await this.writeSessionToken(),
-                    file,
-                    projectId: this.props.projectId,
-                    stageCoverFile
-                });
-            }
+            if (generation !== this.generation) return;
             this.savedRevision = capturedRevision;
             if (this.mounted && this.changeRevision === capturedRevision) {
                 this.props.onProjectUnchanged();
             }
             emitPlanetAutosaveStatus({status: 'saved', savedAt: new Date().toISOString()});
         } catch (error) {
+            if (generation !== this.generation) return;
             if (error.status === 401) this.editorSession = null;
             emitPlanetAutosaveStatus({
                 status: error.autosaveConflict ? 'conflict' : 'error',
@@ -187,16 +185,19 @@ class PlanetAutosaveManager extends React.Component {
                 this.retryTimer = setTimeout(() => this.save(force), RETRY_MS);
             }
         } finally {
-            this.saving = false;
-            if (this.saveQueuedForce) {
-                this.saveQueued = false;
-                this.saveQueuedForce = false;
-                this.save(true);
-            } else if (this.saveQueued || this.changeRevision > capturedRevision) {
-                this.saveQueued = false;
-                clearTimeout(this.debounceTimer);
-                this.queueDebouncedSave();
-            }
+            if (generation === this.generation) this.finishSave(capturedRevision);
+        }
+    }
+    finishSave (capturedRevision) {
+        this.saving = false;
+        if (this.saveQueuedForce) {
+            this.saveQueued = false;
+            this.saveQueuedForce = false;
+            this.save(true);
+        } else if (this.saveQueued || this.changeRevision > capturedRevision) {
+            this.saveQueued = false;
+            clearTimeout(this.debounceTimer);
+            this.queueDebouncedSave();
         }
     }
     render () {

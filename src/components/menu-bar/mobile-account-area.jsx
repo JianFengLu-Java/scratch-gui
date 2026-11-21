@@ -3,16 +3,20 @@ import PropTypes from 'prop-types';
 import {createPortal} from 'react-dom';
 import {PLANET_EDITOR_ACCOUNT_SLOT_EVENT} from '../../lib/editor-dock-events';
 
-// The same account controls and autosave managers have one mounted home at a time.
-const MobileAccountArea = ({children, area = 'primary'}) => {
-    const [destination, setDestination] = React.useState({ready: false, target: null});
+// Move one portal host between the rail and the Dock so status subscriptions survive a resize.
+const MobileAccountArea = ({children, preferDock}) => {
+    const anchor = React.useRef(null);
+    const [host] = React.useState(() => {
+        const element = document.createElement('div');
+        element.style.display = 'contents';
+        return element;
+    });
     React.useLayoutEffect(() => {
         const update = () => {
-            const target = window.matchMedia('(max-width: 1023px)').matches ?
-                document.querySelector(area === 'secondary' ?
-                    '[data-editor-secondary-account-slot]' : '[data-editor-account-slot]') : null;
-            setDestination(previous => (previous.ready && previous.target === target ?
-                previous : {ready: true, target}));
+            const dock = (preferDock || window.matchMedia('(max-width: 1023px)').matches) &&
+                document.querySelector('[data-editor-account-slot]');
+            const destination = dock || anchor.current;
+            if (host.parentNode !== destination) destination.appendChild(host);
         };
         update();
         window.addEventListener('resize', update);
@@ -20,15 +24,15 @@ const MobileAccountArea = ({children, area = 'primary'}) => {
         return () => {
             window.removeEventListener('resize', update);
             window.removeEventListener(PLANET_EDITOR_ACCOUNT_SLOT_EVENT, update);
+            host.remove();
         };
-    }, [area]);
-    if (!destination.ready) return null;
-    return destination.target ? createPortal(children, destination.target) : children;
+    }, [host, preferDock]);
+    return (
+        <React.Fragment>
+            <div ref={anchor} style={{display: 'contents'}} />
+            {createPortal(children, host)}
+        </React.Fragment>
+    );
 };
-
-MobileAccountArea.propTypes = {
-    area: PropTypes.oneOf(['primary', 'secondary']),
-    children: PropTypes.node
-};
-
+MobileAccountArea.propTypes = {children: PropTypes.node, preferDock: PropTypes.bool};
 export default MobileAccountArea;

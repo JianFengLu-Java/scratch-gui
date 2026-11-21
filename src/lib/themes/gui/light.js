@@ -59,6 +59,10 @@ const guiColors = {
     'menu-bar-background-image': 'none',
     'menu-bar-foreground': 'var(--tw-topbar-foreground)',
 
+    'tw-tab-rail': '#e4e6e9',
+    'tw-tab-surface': '#ffffff',
+    'tw-tab-muted-foreground': '#535861',
+    'tw-tab-hover': '#d4d7dc',
     'tw-topbar-background': '#ffffff',
     'tw-topbar-foreground': '#171717',
     'tw-topbar-muted': '#fafafa',

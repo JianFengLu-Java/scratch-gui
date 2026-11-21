@@ -239,11 +239,8 @@ describe('Working with the blocks', () => {
 
         // Also check that adding a new costume does update the list
         await clickText('Costumes');
-        const el = await findByXpath('//button[@aria-label="Choose a Costume"]');
-        await driver.actions().mouseMove(el)
-            .perform();
-        await driver.sleep(500); // Wait for thermometer menu to come up
-        await clickXpath('//button[@aria-label="Paint"]');
+        await clickXpath('//button[@aria-label="添加造型"]');
+        await clickText('绘制造型', '*[@role="group" and @aria-label="添加造型"]');
         // wait until the new costume appears in costume item list panel
         await findByXpath("//div[contains(@class,'sprite-selector-item_is-selected_')]" +
             "//div[contains(text(), 'costume3')]");

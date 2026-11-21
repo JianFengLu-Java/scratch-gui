@@ -10,7 +10,16 @@
 .sprite-section { display: contents; }
 .stage-details { display: none; }
 
+.backdrop-action {
+    position: absolute;
+    inset-inline-start: 50%;
+    transform: translateX(-50%);
+    bottom: .75rem;
+}
+[dir="rtl"] .backdrop-action { transform: translateX(50%); }
+
 .stage-selector-wrapper {
+    position: relative;
     display: flex;
     flex-basis: 72px;
     flex-shrink: 0;
@@ -47,6 +56,16 @@
     .target-pane[data-mobile-panel="scene"] .sprite-section,
     .target-pane[data-mobile-panel="scene"] .stage-selector-wrapper { display: contents; }
 
+    .target-pane[data-mobile-panel="scene"] .backdrop-action {
+        position: relative;
+        inset: auto;
+        transform: none;
+        grid-column: 1 / -1;
+        grid-row: 3;
+        justify-self: start;
+        align-self: center;
+        margin-inline-start: 72px;
+    }
     .target-pane[data-mobile-panel="scene"] .stage-details { display: none; }
     .target-pane[data-mobile-panel="scene"][data-stage-selected="true"] .stage-details {
         box-sizing: border-box;

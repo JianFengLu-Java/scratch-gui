@@ -23,6 +23,10 @@
     justify-content: space-around;
 }
 .type-selector-button {
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    border: 0;
     width: 100%;
     cursor: pointer;
     border-bottom: 2px solid var(--tw-dialog-border);
@@ -107,4 +111,38 @@
 }
 .load-button:disabled {
     opacity: 0.8;
+}
+
+[data-editor-dock-panel-slot] .body {
+    min-height: 0;
+    overflow-y: auto;
+    padding: .75rem var(--dock-inset);
+    font-size: var(--dock-text);
+    line-height: 1.5;
+}
+[data-editor-dock-panel-slot] .type-selector-container {
+    gap: .25rem;
+    padding: .25rem;
+    border-radius: var(--dock-radius);
+    background: var(--tw-dialog-muted);
+}
+[data-editor-dock-panel-slot] .type-selector-button {
+    min-height: var(--dock-control);
+    margin: 0;
+    border: 0;
+    border-radius: .45rem;
+}
+[data-editor-dock-panel-slot] .type-selector-button[data-active="true"] {
+    background: var(--tw-dialog-background);
+    box-shadow: 0 1px 3px var(--tw-dialog-shadow);
+}
+[data-editor-dock-panel-slot] .url-input, [data-editor-dock-panel-slot] .text-code-input {
+    box-sizing: border-box;
+    border-radius: var(--dock-radius);
+}
+[data-editor-dock-panel-slot] .load-button {
+    border-radius: var(--dock-radius);
+    font-size: var(--dock-text);
+    min-height: var(--dock-control);
+    padding: .375rem .875rem;
 }

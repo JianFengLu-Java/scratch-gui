@@ -9,15 +9,16 @@ import {
 } from '../lib/planet-collaboration';
 import {getSelectedTarget} from '../lib/planet-collaboration-targets';
 import {isPlanetProjectRoute} from '../lib/planet-project-loader';
-import {COSTUMES_TAB_INDEX} from '../reducers/editor-tab';
 
 import styles from './planet-role-lock-overlay.css';
 
-const BLOCK_EDITOR_SELECTOR = [
+const ROLE_EDITOR_SELECTOR = [
     '.blocklySvg',
     '.blocklyToolboxDiv',
     '.blocklyWidgetDiv',
-    '[class*="blocks_blocks"]'
+    '[class*="blocks_blocks"]',
+    '[class*="paint-editor_editor-container"]',
+    '[class*="sound-editor_editor-container"]'
 ].join(',');
 
 class PlanetRoleLockOverlay extends React.Component {
@@ -32,14 +33,14 @@ class PlanetRoleLockOverlay extends React.Component {
             sessionId: null
         };
         this.handleLockStatus = this.handleLockStatus.bind(this);
-        this.guardBlockEditorEvent = this.guardBlockEditorEvent.bind(this);
+        this.guardEditorEvent = this.guardEditorEvent.bind(this);
     }
     componentDidMount () {
         window.addEventListener(PLANET_ROLE_LOCK_STATUS_EVENT, this.handleLockStatus);
-        document.addEventListener('pointerdown', this.guardBlockEditorEvent, true);
-        document.addEventListener('dragstart', this.guardBlockEditorEvent, true);
-        document.addEventListener('drop', this.guardBlockEditorEvent, true);
-        document.addEventListener('keydown', this.guardBlockEditorEvent, true);
+        document.addEventListener('pointerdown', this.guardEditorEvent, true);
+        document.addEventListener('dragstart', this.guardEditorEvent, true);
+        document.addEventListener('drop', this.guardEditorEvent, true);
+        document.addEventListener('keydown', this.guardEditorEvent, true);
         this.syncBodyClass();
     }
     componentDidUpdate () {
@@ -47,10 +48,10 @@ class PlanetRoleLockOverlay extends React.Component {
     }
     componentWillUnmount () {
         window.removeEventListener(PLANET_ROLE_LOCK_STATUS_EVENT, this.handleLockStatus);
-        document.removeEventListener('pointerdown', this.guardBlockEditorEvent, true);
-        document.removeEventListener('dragstart', this.guardBlockEditorEvent, true);
-        document.removeEventListener('drop', this.guardBlockEditorEvent, true);
-        document.removeEventListener('keydown', this.guardBlockEditorEvent, true);
+        document.removeEventListener('pointerdown', this.guardEditorEvent, true);
+        document.removeEventListener('dragstart', this.guardEditorEvent, true);
+        document.removeEventListener('drop', this.guardEditorEvent, true);
+        document.removeEventListener('keydown', this.guardEditorEvent, true);
         document.body.classList.remove('planet-role-locked');
     }
     handleLockStatus (event) {
@@ -91,12 +92,12 @@ class PlanetRoleLockOverlay extends React.Component {
             }));
         }
     }
-    guardBlockEditorEvent (event) {
+    guardEditorEvent (event) {
         if (!this.isBlocked()) return;
-        const target = event.target && event.target.closest ? event.target.closest(BLOCK_EDITOR_SELECTOR) : null;
-        const keyboardInsideBlocks = event.type === 'keydown' && document.activeElement &&
-            document.activeElement.closest && document.activeElement.closest(BLOCK_EDITOR_SELECTOR);
-        if (!target && !keyboardInsideBlocks) return;
+        const target = event.target && event.target.closest ? event.target.closest(ROLE_EDITOR_SELECTOR) : null;
+        const keyboardInsideEditor = event.type === 'keydown' && document.activeElement &&
+            document.activeElement.closest && document.activeElement.closest(ROLE_EDITOR_SELECTOR);
+        if (!target && !keyboardInsideEditor) return;
         event.preventDefault();
         event.stopPropagation();
     }
@@ -113,7 +114,7 @@ class PlanetRoleLockOverlay extends React.Component {
         const current = this.currentLock();
         return Boolean(
             (current && current.sessionId !== this.state.sessionId) ||
-            (this.state.pendingTargetId === this.props.editingTargetKey && !current) ||
+            (!current && (this.state.sessionId || this.state.pendingTargetId === this.props.editingTargetKey)) ||
             this.state.deniedTargetId === this.props.editingTargetKey
         );
     }
@@ -124,10 +125,11 @@ class PlanetRoleLockOverlay extends React.Component {
         if (!isPlanetProjectRoute() || !collaborationEnabled() || !this.isBlocked()) return null;
         const current = this.currentLock();
         const denied = this.state.deniedTargetId === this.props.editingTargetKey;
+        // Keep input guarded during handoff without flashing a warning before the server replies.
+        if (!current && !denied && !this.state.inactive) return null;
         const message = this.state.inactive ? '协作会话已在其他窗口接管' : denied ?
-            (this.state.denialMessage || `你没有 ${this.props.editingTargetName} 的编辑权限`) : current ?
-                `${current.nickname || '一位协作者'} 正在编辑 ${this.props.editingTargetName}` :
-                `正在获取 ${this.props.editingTargetName} 编辑权`;
+            (this.state.denialMessage || `你没有 ${this.props.editingTargetName} 的编辑权限`) :
+                `${current.nickname || '一位协作者'} 正在编辑 ${this.props.editingTargetName}`;
         const hint = this.state.inactive ? '此窗口已停止协作编辑' : denied ?
             '可切换到已分配的内容' : '可先切换到其他内容';
         return ReactDOM.createPortal(
@@ -156,10 +158,7 @@ PlanetRoleLockOverlay.propTypes = {
 
 const mapStateToProps = state => {
     const targets = state.scratchGui.targets;
-    const selected = getSelectedTarget(
-        targets,
-        state.scratchGui.editorTab.activeTabIndex === COSTUMES_TAB_INDEX
-    );
+    const selected = getSelectedTarget(targets);
     return {
         editingTargetKey: selected && selected.targetId,
         editingTargetName: selected && selected.targetName

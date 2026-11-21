@@ -3,7 +3,7 @@ import React from 'react';
 import classNames from 'classnames';
 import SpriteSelectorItem from '../../containers/sprite-selector-item.jsx';
 import Box from '../box/box.jsx';
-import ActionMenu from '../action-menu/action-menu.jsx';
+import EditorResourceButton from '../editor-dock/editor-resource-button.jsx';
 import SortableAsset from './sortable-asset.jsx';
 import SortableHOC from '../../lib/sortable-hoc.jsx';
 import DragConstants from '../../lib/drag-constants';
@@ -12,10 +12,11 @@ import styles from './selector.css';
 
 const Selector = props => {
     const {
-        buttons,
+        resourceKind,
+        resourceDisabled,
+        onResourceCommand,
         containerRef,
         dragType,
-        isRtl,
         items,
         selectedItemIndex,
         draggingIndex,
@@ -31,25 +32,6 @@ const Selector = props => {
     } = props;
 
     const isRelevantDrag = draggingType === dragType;
-
-    let newButtonSection = null;
-
-    if (buttons.length > 0) {
-        const {img, title, onClick} = buttons[0];
-        const moreButtons = buttons.slice(1);
-        newButtonSection = (
-            <Box className={styles.newButtons}>
-                <ActionMenu
-                    className={styles.addMenu}
-                    img={img}
-                    moreButtons={moreButtons}
-                    title={title}
-                    tooltipPlace={isRtl ? 'left' : 'right'}
-                    onClick={onClick}
-                />
-            </Box>
-        );
-    }
 
     return (
         <Box
@@ -89,17 +71,22 @@ const Selector = props => {
                     </SortableAsset>
                 ))}
             </Box>
-            {newButtonSection}
+            {!readOnly && resourceKind && <div className={styles.newButtons}>
+                <EditorResourceButton
+                    disabled={resourceDisabled}
+                    key={resourceKind}
+                    kind={resourceKind}
+                    onSelect={onResourceCommand}
+                />
+            </div>}
         </Box>
     );
 };
 
 Selector.propTypes = {
-    buttons: PropTypes.arrayOf(PropTypes.shape({
-        title: PropTypes.string.isRequired,
-        img: PropTypes.string.isRequired,
-        onClick: PropTypes.func
-    })),
+    resourceKind: PropTypes.oneOf(['costume', 'backdrop', 'sound']),
+    resourceDisabled: PropTypes.bool,
+    onResourceCommand: PropTypes.func,
     containerRef: PropTypes.func,
     dragType: PropTypes.oneOf(Object.keys(DragConstants)),
     draggingIndex: PropTypes.number,

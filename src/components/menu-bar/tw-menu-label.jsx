@@ -1,107 +1,133 @@
-import React from 'react';
+/* eslint-disable react/jsx-no-bind */
 import PropTypes from 'prop-types';
-import bindAll from 'lodash.bindall';
-import classNames from 'classnames';
-
+import React from 'react';
+import {createPortal} from 'react-dom';
+import {ChevronDownIcon} from 'lucide-react';
+import EditorCommandContext from './editor-command-context';
 import styles from './menu-bar.css';
 
-class MenuLabel extends React.Component {
-    constructor (props) {
-        super(props);
-        bindAll(this, [
-            'handleClick',
-            'handleKeyDown',
-            'handleMouseUp',
-            'menuRef'
-        ]);
-    }
-    componentDidMount () {
-        if (this.props.open) this.addListeners();
-    }
-    componentDidUpdate (prevProps) {
-        if (this.props.open && !prevProps.open) {
-            this.addListeners();
-            if (this.openedFromKeyboard) {
-                this.openedFromKeyboard = false;
-                const firstItem = this.menuEl.querySelector('[role="menuitem"]');
-                if (firstItem) firstItem.focus();
-            }
+const MenuLabel = ({label, guideTarget, shortLabel, popup = 'menu', children, open, onOpen, onClose}) => {
+    const root = React.useRef(null);
+    const trigger = React.useRef(null);
+    const menu = React.useRef(null);
+    const floating = React.useContext(EditorCommandContext);
+    const [host] = React.useState(() => document.createElement('div'));
+    React.useLayoutEffect(() => {
+        // Move the popup without remounting save and collaboration status listeners.
+        (floating ? document.body : root.current).appendChild(host);
+        return () => host.remove();
+    }, [host, floating]);
+    const [position, setPosition] = React.useState({left: 8, top: 48});
+    const moveFocus = React.useRef(false);
+    const firstItem = () => menu.current.querySelector(
+        '[role="menuitem"], button:not(:disabled), a[href]'
+    );
+    React.useLayoutEffect(() => {
+        if (!open) return;
+        const measure = () => {
+            const rect = trigger.current.getBoundingClientRect();
+            const width = Math.min(popup === 'dialog' ? 272 : 244, window.innerWidth - 16);
+            const start = getComputedStyle(trigger.current).direction === 'rtl' ? rect.right - width : rect.left;
+            const left = Math.max(8, Math.min(start, window.innerWidth - width - 8));
+            const top = rect.bottom + 4;
+            setPosition({left, top, width, maxHeight: Math.max(0, window.innerHeight - top - 8)});
+        };
+        const outside = event => {
+            if (!root.current.contains(event.target) && !menu.current.contains(event.target)) onClose();
+        };
+        if (floating) {
+            measure();
+            window.addEventListener('resize', measure);
+            window.addEventListener('scroll', measure, true);
         }
-        if (!this.props.open && prevProps.open) this.removeListeners();
-    }
-    componentWillUnmount () {
-        this.removeListeners();
-    }
-    addListeners () {
-        document.addEventListener('mouseup', this.handleMouseUp);
-    }
-    removeListeners () {
-        document.removeEventListener('mouseup', this.handleMouseUp);
-    }
-    handleClick (e) {
-        // this is a bit sketchy, but we want to allow clicking on the menu itself and the images
-        // and text directly inside it, but not the items inside the menu, which are under the button
-        // in the DOM.
-        if (e.target.closest('div') === this.menuEl) {
-            if (this.props.open) {
-                this.props.onClose();
+        document.addEventListener('pointerdown', outside);
+        document.addEventListener('focusin', outside);
+        return () => {
+            window.removeEventListener('resize', measure);
+            window.removeEventListener('scroll', measure, true);
+            document.removeEventListener('pointerdown', outside);
+            document.removeEventListener('focusin', outside);
+        };
+    }, [floating, open, onClose, popup]);
+    React.useLayoutEffect(() => {
+        if (open && moveFocus.current) {
+            moveFocus.current = false;
+            const first = firstItem();
+            if (first) first.focus();
+        }
+    }, [open]);
+    const onKeyDown = event => {
+        if (event.key === 'Escape' && open) {
+            event.stopPropagation();
+            event.preventDefault();
+            trigger.current.focus();
+            onClose();
+        } else if (event.target === trigger.current && event.key === 'ArrowDown') {
+            event.preventDefault();
+            if (open) {
+                const first = firstItem();
+                if (first) first.focus();
             } else {
-                this.props.onOpen();
+                moveFocus.current = true;
+                onOpen();
             }
         }
-    }
-    handleMouseUp (e) {
-        if (this.props.open && !this.menuEl.contains(e.target)) {
-            this.props.onClose();
-        }
-    }
-    handleKeyDown (e) {
-        if (e.key === 'Escape' && this.props.open) {
-            e.preventDefault();
-            this.props.onClose();
-            this.menuEl.focus();
-            return;
-        }
-        if (e.target !== this.menuEl) return;
-        if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') {
-            this.openedFromKeyboard = true;
-            e.preventDefault();
-            if (this.props.open) {
-                const firstItem = this.menuEl.querySelector('[role="menuitem"]');
-                if (firstItem) firstItem.focus();
-            } else {
-                this.props.onOpen();
-            }
-        }
-    }
-    menuRef (c) {
-        this.menuEl = c;
-    }
-    render () {
-        return (
-            <div
-                aria-expanded={this.props.open}
-                aria-haspopup="menu"
-                className={classNames(styles.menuBarItem, styles.hoverable, {
-                    [styles.active]: this.props.open
-                })}
-                onClick={this.handleClick}
-                onKeyDown={this.handleKeyDown}
-                ref={this.menuRef}
-                role="button"
-                tabIndex="0"
+    };
+    return (
+        <div
+            ref={root}
+            onKeyDown={onKeyDown}
+        >
+            <button
+                aria-expanded={open}
+                aria-haspopup={popup}
+                aria-label={label}
+                data-guide-target={guideTarget}
+                data-menu-icon={guideTarget}
+                className={styles.commandButton}
+                ref={trigger}
+                title={label}
+                type="button"
+                onClick={event => {
+                    moveFocus.current = !open && event.detail === 0;
+                    if (open) onClose();
+                    else onOpen();
+                }}
             >
-                {this.props.children}
-            </div>
-        );
-    }
-}
+                <span>{shortLabel || label}</span>
+                <ChevronDownIcon
+                    aria-hidden="true"
+                    className={styles.commandCaret}
+                />
+            </button>
+            {createPortal(<div
+                className={floating ? styles.floatingMenu : styles.inlineMenu}
+                data-editor-popup
+                aria-label={popup === 'dialog' ? label : null}
+                hidden={!open}
+                ref={menu}
+                role={popup === 'dialog' ? 'dialog' : null}
+                style={floating ? position : null}
+                onClick={event => {
+                    const action = event.target.closest('[role="menuitem"], button, a');
+                    if (!action || action.hasAttribute('aria-expanded') ||
+                        action.querySelector(':scope > [data-submenu]')) return;
+                    if (menu.current.contains(document.activeElement)) trigger.current.focus();
+                    onClose();
+                }}
+            >{children}</div>, host)}
+        </div>
+    );
+};
 
 MenuLabel.propTypes = {
     children: PropTypes.node,
+    label: PropTypes.string.isRequired,
+    shortLabel: PropTypes.string,
+    guideTarget: PropTypes.string.isRequired,
+    popup: PropTypes.oneOf(['menu', 'dialog']),
     open: PropTypes.bool,
-    onOpen: PropTypes.func,
-    onClose: PropTypes.func
+    onOpen: PropTypes.func.isRequired,
+    onClose: PropTypes.func.isRequired
 };
-
 export default MenuLabel;

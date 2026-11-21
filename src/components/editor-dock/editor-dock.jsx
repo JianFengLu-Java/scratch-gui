@@ -1,22 +1,12 @@
 /* eslint-disable react/jsx-no-bind, react/jsx-handler-names, react/jsx-max-props-per-line */
 import classNames from 'classnames';
-import {gsap} from 'gsap';
-import {useGSAP} from '@gsap/react';
-import {
-    BriefcaseIcon,
-    CatIcon,
-    EllipsisIcon,
-    ImageIcon,
-    MessageCircleIcon,
-    PuzzleIcon,
-    ShieldCheckIcon,
-    SparklesIcon,
-    UserPlusIcon
-} from 'lucide-react';
+import {Pin} from 'lucide-react';
+import DockIllustration from './dock-illustration.jsx';
 import PropTypes from 'prop-types';
 import React from 'react';
 
 import {
+    PLANET_EDITOR_ACCOUNT_OPEN_EVENT,
     PLANET_EDITOR_ACCOUNT_SLOT_EVENT,
     PLANET_AI_ASSISTANT_STATE_EVENT,
     PLANET_BACKPACK_STATE_EVENT,
@@ -26,30 +16,36 @@ import {
     PLANET_COLLABORATION_PERMISSIONS_READY_EVENT,
     PLANET_COLLABORATION_PERMISSIONS_STATE_EVENT,
     PLANET_PROJECT_CHAT_READY_EVENT,
-    PLANET_PROJECT_CHAT_STATE_EVENT,
-    dispatchEditorResourceCommand
+    PLANET_PROJECT_CHAT_STATE_EVENT
 } from '../../lib/editor-dock-events';
 import {collaborationEnabled} from '../../lib/planet-collaboration';
 import {isPlanetProjectRoute} from '../../lib/planet-project-loader';
-import EditorResourceMenu from './editor-resource-menu.jsx';
+import {closeDockPanels} from '../../lib/dock-panel-manager';
+import ExpandableTabs from './expandable-tabs.jsx';
 import EditorMoreMenu from './editor-more-menu.jsx';
 import EditorFullscreenButton from './editor-fullscreen-button.jsx';
+import DockGuide from './dock-guide.jsx';
+import {DockSaveButton, DockSavePanel, useDockSaveStatus} from './dock-save-status.jsx';
 
 import styles from './editor-dock.css';
 
-gsap.registerPlugin(useGSAP);
+const TAP_SLOP = 8;
 
 const EditorDock = ({
+    extensionLibraryVisible,
     hasBackpack,
-    isRtl,
+    guideReady,
+    onGuideViewChange,
     mobileLayout,
     readOnly,
-    onOpenBackdropLibrary,
-    onOpenExtensionLibrary,
-    onOpenSpriteLibrary
+    saveAvailable,
+    showSaveFilePicker,
+    onOpenExtensionLibrary
 }) => {
+    const save = useDockSaveStatus(saveAvailable && isPlanetProjectRoute());
     const dockRef = React.useRef(null);
     const moreButtonRef = React.useRef(null);
+    const [pinned, setPinned] = React.useState(false);
     const [openMenu, setOpenMenu] = React.useState(null);
     const [chatState, setChatState] = React.useState({connected: false, open: false, unread: 0});
     const [aiOpen, setAiOpen] = React.useState(false);
@@ -57,8 +53,6 @@ const EditorDock = ({
     const [inviteOpen, setInviteOpen] = React.useState(false);
     const [permissionsOpen, setPermissionsOpen] = React.useState(false);
     const chatAvailable = isPlanetProjectRoute() && collaborationEnabled();
-    const reducedMotion = typeof window !== 'undefined' &&
-        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     React.useLayoutEffect(() => {
         window.dispatchEvent(new CustomEvent(PLANET_EDITOR_ACCOUNT_SLOT_EVENT));
         return () => window.dispatchEvent(new CustomEvent(PLANET_EDITOR_ACCOUNT_SLOT_EVENT));
@@ -155,218 +149,223 @@ const EditorDock = ({
         };
     }, []);
 
-    const {contextSafe} = useGSAP(() => {
-        const matchMedia = gsap.matchMedia();
-        matchMedia.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
-            gsap.fromTo('[data-dock-item]', {
-                autoAlpha: 0,
-                scale: 0.92,
-                y: 12
-            }, {
-                autoAlpha: 1,
-                clearProps: 'opacity,visibility',
-                duration: 0.34,
-                ease: 'power3.out',
-                scale: 1,
-                stagger: 0.045,
-                y: 0
+    React.useLayoutEffect(() => {
+        const handleChatState = ({detail}) => {
+            const motionAllowed = !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            setChatState(previous => {
+                const arrived = detail.unread > previous.unread;
+                return {
+                    ...detail,
+                    hopping: detail.unread > 0 && motionAllowed && (arrived || previous.hopping),
+                    revealBadge: detail.unread > 0 && ((arrived && !previous.unread) || previous.revealBadge)
+                };
             });
-        });
-        return () => matchMedia.revert();
-    }, {scope: dockRef});
+        };
+        window.addEventListener(PLANET_PROJECT_CHAT_STATE_EVENT, handleChatState);
+        if (window.PlanetProjectChat) setChatState(window.PlanetProjectChat.getState());
+        return () => window.removeEventListener(PLANET_PROJECT_CHAT_STATE_EVENT, handleChatState);
+    }, []);
 
     React.useEffect(() => {
-        const handleChatState = event => setChatState(previous => ({
-            ...previous,
-            ...(event.detail || {})
-        }));
+        const closeLocalMenu = () => setOpenMenu(null);
+        window.addEventListener('planet-dock-panel-mounted', closeLocalMenu);
         const handleAiState = event => setAiOpen(Boolean(event.detail && event.detail.open));
         const handleBackpackState = event => setBackpackOpen(Boolean(event.detail && event.detail.open));
         const handleInviteState = event => setInviteOpen(Boolean(event.detail && event.detail.open));
         const handlePermissionsState = event => setPermissionsOpen(Boolean(event.detail && event.detail.open));
-        const handleOutsidePointer = event => {
-            if (!mobileLayout && openMenu && dockRef.current && !dockRef.current.contains(event.target)) {
-                setOpenMenu(null);
-            }
-        };
         const handleEscape = event => {
-            if (!mobileLayout && event.key === 'Escape' && openMenu) {
+            if (event.key === 'Escape' && openMenu) {
+                const trigger = dockRef.current.querySelector('[data-dock-item][aria-expanded="true"]');
                 event.preventDefault();
                 setOpenMenu(null);
+                if (trigger) trigger.focus({preventScroll: true});
             }
         };
-        window.addEventListener(PLANET_PROJECT_CHAT_STATE_EVENT, handleChatState);
         window.addEventListener(PLANET_AI_ASSISTANT_STATE_EVENT, handleAiState);
         window.addEventListener(PLANET_BACKPACK_STATE_EVENT, handleBackpackState);
         window.addEventListener(PLANET_COLLABORATION_INVITE_STATE_EVENT, handleInviteState);
         window.addEventListener(PLANET_COLLABORATION_PERMISSIONS_STATE_EVENT, handlePermissionsState);
-        document.addEventListener('pointerdown', handleOutsidePointer);
         document.addEventListener('keydown', handleEscape, true);
         return () => {
-            window.removeEventListener(PLANET_PROJECT_CHAT_STATE_EVENT, handleChatState);
+            window.removeEventListener('planet-dock-panel-mounted', closeLocalMenu);
             window.removeEventListener(PLANET_AI_ASSISTANT_STATE_EVENT, handleAiState);
             window.removeEventListener(PLANET_BACKPACK_STATE_EVENT, handleBackpackState);
             window.removeEventListener(PLANET_COLLABORATION_INVITE_STATE_EVENT, handleInviteState);
             window.removeEventListener(PLANET_COLLABORATION_PERMISSIONS_STATE_EVENT, handlePermissionsState);
-            document.removeEventListener('pointerdown', handleOutsidePointer);
             document.removeEventListener('keydown', handleEscape, true);
         };
     }, [openMenu, mobileLayout]);
 
-    const animateIn = contextSafe(event => {
-        if (reducedMotion || event.currentTarget.disabled || window.matchMedia('(max-width: 1023px)').matches) return;
-        gsap.to(event.currentTarget, {
-            duration: 0.18,
-            ease: 'power2.out',
-            overwrite: 'auto',
-            scale: 1.06,
-            y: -4
-        });
-    });
-    const animateOut = contextSafe(event => {
-        if (reducedMotion) return;
-        gsap.to(event.currentTarget, {
-            duration: 0.2,
-            ease: 'power2.out',
-            overwrite: 'auto',
-            scale: 1,
-            y: 0
-        });
-    });
-    const animatePress = contextSafe(event => {
-        if (reducedMotion || event.currentTarget.disabled || window.matchMedia('(max-width: 1023px)').matches) return;
-        gsap.fromTo(event.currentTarget, {scale: 0.94}, {
-            duration: 0.24,
-            ease: 'back.out(2.4)',
-            overwrite: 'auto',
-            scale: 1.06
-        });
-    });
+    React.useEffect(() => {
+        const viewport = window.visualViewport;
+        if (!mobileLayout || !viewport) return;
+        const dock = dockRef.current;
+        const fitKeyboard = () => {
+            const bottom = Math.max(0, document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+            dock.style.setProperty('--dock-keyboard-inset', `${bottom}px`);
+            dock.style.setProperty('--dock-visible-height', `${viewport.height}px`);
+        };
+        fitKeyboard();
+        viewport.addEventListener('resize', fitKeyboard);
+        viewport.addEventListener('scroll', fitKeyboard);
+        return () => {
+            viewport.removeEventListener('resize', fitKeyboard);
+            viewport.removeEventListener('scroll', fitKeyboard);
+            dock.style.removeProperty('--dock-keyboard-inset');
+            dock.style.removeProperty('--dock-visible-height');
+        };
+    }, [mobileLayout]);
 
+    const pendingReady = React.useRef(null);
+    const cancelPending = React.useCallback(() => {
+        if (pendingReady.current) {
+            const {name, listener} = pendingReady.current;
+            window.removeEventListener(name, listener);
+            pendingReady.current = null;
+        }
+    }, []);
+    React.useLayoutEffect(() => {
+        const dock = dockRef.current;
+        const closeForAccount = () => {
+            cancelPending();
+            setOpenMenu(null);
+            closeDockPanels(dock);
+        };
+        window.addEventListener(PLANET_EDITOR_ACCOUNT_OPEN_EVENT, closeForAccount);
+        let press = null;
+        // Document-level events are retargeted to the host of a panel's shadow root.
+        const isOutside = target => !dock.contains(target) &&
+            !(target.closest && target.closest('.ReactModalPortal, [data-project-chat-toasts]'));
+        const start = event => {
+            press = null;
+            if (pinned || !event.isPrimary || event.button !== 0 || !isOutside(event.target)) return;
+            const expanded = dock.querySelector('[data-dock-panel], [data-dock-item][aria-expanded="true"]');
+            if (!pendingReady.current && !expanded) return;
+            press = {id: event.pointerId, x: event.clientX, y: event.clientY};
+        };
+        const track = event => {
+            if (press && press.id === event.pointerId &&
+                Math.hypot(event.clientX - press.x, event.clientY - press.y) > TAP_SLOP) press = null;
+        };
+        const finish = event => {
+            track(event);
+            if (!press || press.id !== event.pointerId) return;
+            press = null;
+            if (isOutside(event.target)) {
+                cancelPending();
+                setOpenMenu(null);
+                closeDockPanels(dock);
+            }
+        };
+        const cancel = () => { press = null; };
+        // Blockly can consume workspace events. Observe the gesture without intercepting it.
+        document.addEventListener('pointerdown', start, true);
+        document.addEventListener('pointermove', track, true);
+        document.addEventListener('pointerup', finish, true);
+        document.addEventListener('pointercancel', cancel, true);
+        return () => {
+            window.removeEventListener(PLANET_EDITOR_ACCOUNT_OPEN_EVENT, closeForAccount);
+            document.removeEventListener('pointerdown', start, true);
+            document.removeEventListener('pointermove', track, true);
+            document.removeEventListener('pointerup', finish, true);
+            document.removeEventListener('pointercancel', cancel, true);
+            cancelPending();
+        };
+    }, [cancelPending, pinned]);
+    const toggleTool = (api, name) => {
+        cancelPending();
+        setOpenMenu(null);
+        if (api) {
+            api.toggle();
+            return;
+        }
+        const listener = event => {
+            cancelPending();
+            if (event.detail) event.detail.toggle();
+        };
+        pendingReady.current = {name, listener};
+        window.addEventListener(name, listener);
+    };
     const toggleChat = () => {
         if (!chatAvailable) return;
-        setOpenMenu(null);
-        if (window.PlanetProjectChat) {
-            window.PlanetProjectChat.toggle();
-            return;
-        }
-        window.addEventListener(PLANET_PROJECT_CHAT_READY_EVENT, event => {
-            if (event.detail) event.detail.toggle();
-        }, {once: true});
+        toggleTool(window.PlanetProjectChat, PLANET_PROJECT_CHAT_READY_EVENT);
     };
     const toggleAi = () => {
-        setOpenMenu(null);
-        if (window.PlanetAiAssistant) {
-            window.PlanetAiAssistant.toggle();
-            return;
-        }
-        window.addEventListener('planet-ai-assistant-ready', event => {
-            if (event.detail) event.detail.toggle();
-        }, {once: true});
+        toggleTool(window.PlanetAiAssistant, 'planet-ai-assistant-ready');
     };
     const toggleBackpack = () => {
         if (!hasBackpack) return;
+        cancelPending();
         setOpenMenu(null);
         window.dispatchEvent(new CustomEvent(PLANET_BACKPACK_TOGGLE_EVENT));
     };
     const togglePermissions = () => {
         if (!chatAvailable) return;
-        setOpenMenu(null);
-        if (window.PlanetCollaborationPermissions) {
-            window.PlanetCollaborationPermissions.toggle();
-            return;
-        }
-        window.addEventListener(PLANET_COLLABORATION_PERMISSIONS_READY_EVENT, event => {
-            if (event.detail) event.detail.toggle();
-        }, {once: true});
+        toggleTool(window.PlanetCollaborationPermissions, PLANET_COLLABORATION_PERMISSIONS_READY_EVENT);
     };
     const toggleInvite = () => {
         if (!chatAvailable) return;
-        setOpenMenu(null);
-        if (window.PlanetCollaborationInvite) {
-            window.PlanetCollaborationInvite.toggle();
-            return;
-        }
-        window.addEventListener(PLANET_COLLABORATION_INVITE_READY_EVENT, event => {
-            if (event.detail) event.detail.toggle();
-        }, {once: true});
+        toggleTool(window.PlanetCollaborationInvite, PLANET_COLLABORATION_INVITE_READY_EVENT);
     };
-    const runResourceCommand = command => {
-        setOpenMenu(null);
-        if (command === 'sprite-library') onOpenSpriteLibrary();
-        else if (command === 'backdrop-library') onOpenBackdropLibrary();
-        else dispatchEditorResourceCommand(command);
-    };
-    const toggleResourceMenu = kind => {
+    const toggleLocalMenu = kind => {
+        cancelPending();
+        closeDockPanels();
         setOpenMenu(previous => (previous === kind ? null : kind));
     };
     const openExtensionLibrary = () => {
         setOpenMenu(null);
-        onOpenExtensionLibrary();
+        cancelPending();
+        closeDockPanels();
+        if (!extensionLibraryVisible) onOpenExtensionLibrary();
     };
 
     const renderDockButton = ({
         active = false,
         buttonRef,
         controls,
-        badge = 0,
+        unread = 0,
         disabled = false,
         expanded,
-        icon: Icon,
+        icon,
         label,
-        mobileLabel = label,
+        shortLabel = label,
         popup,
         onClick
     }) => (
         <button
-            aria-controls={controls}
+            aria-controls={controls || (typeof expanded === 'boolean' ? 'editor-dock-content' : null)}
             aria-expanded={expanded}
             aria-haspopup={popup}
-            aria-label={badge ? `${label}，${badge} 条未读消息` : label}
+            aria-label={unread ? `${label}，${unread} 条未读消息` : label}
             aria-pressed={active}
             className={classNames(styles.item, {[styles.active]: active})}
             data-dock-item
+            data-dock-tool={icon}
             disabled={disabled}
             key={label}
             ref={buttonRef}
             title={label}
             type="button"
-            onBlur={animateOut}
-            onClick={event => {
-                animatePress(event);
-                onClick();
-            }}
-            onFocus={animateIn}
-            onMouseEnter={animateIn}
-            onMouseLeave={animateOut}
+            onClick={onClick}
         >
-            <Icon aria-hidden="true" />
-            <span aria-hidden="true" className={styles.mobileLabel}>{mobileLabel}</span>
-            <span className={styles.tooltip} role="tooltip">{label}</span>
-            {badge > 0 && <span className={styles.badge}>{badge}</span>}
+            {icon === 'chat' ? (
+                <span
+                    className={classNames(styles.chatIcon, {[styles.chatAlert]: chatState.hopping})}
+                    onAnimationEnd={event => {
+                        if (event.target.hasAttribute('data-dock-illustration')) {
+                            setChatState(previous => ({...previous, hopping: false}));
+                        }
+                    }}
+                >
+                    <DockIllustration name={icon} />
+                    {unread > 0 && <span
+                        aria-hidden="true"
+                        className={classNames(styles.unreadBadge, {[styles.revealBadge]: chatState.revealBadge})}
+                    >{unread > 99 ? '99+' : unread}</span>}
+                </span>
+            ) : <DockIllustration name={icon} />}
+            <span aria-hidden="true" className={styles.label}>{shortLabel}</span>
         </button>
-    );
-
-    const renderResource = (kind, label, Icon) => (
-        <div className={styles.resource} key={kind}>
-            {renderDockButton({
-                active: openMenu === kind,
-                expanded: openMenu === kind,
-                icon: Icon,
-                label,
-                popup: mobileLayout ? 'dialog' : 'menu',
-                onClick: () => toggleResourceMenu(kind)
-            })}
-            {openMenu === kind && (
-                <EditorResourceMenu
-                    isRtl={isRtl}
-                    kind={kind}
-                    mobileLayout={mobileLayout}
-                    onClose={() => setOpenMenu(null)}
-                    onSelect={runResourceCommand}
-                />
-            )}
-        </div>
     );
 
     const closeMenu = React.useCallback(() => setOpenMenu(null), []);
@@ -374,7 +373,7 @@ const EditorDock = ({
         <React.Fragment>
             {mobileLayout && <EditorFullscreenButton
                 className={styles.item}
-                labelClassName={styles.mobileLabel}
+                labelClassName={styles.label}
                 onComplete={closeMenu}
             />}
             <span aria-hidden="true" className={styles.separator} role="separator" />
@@ -382,39 +381,41 @@ const EditorDock = ({
                 active: inviteOpen,
                 disabled: !chatAvailable,
                 expanded: inviteOpen,
-                icon: UserPlusIcon,
+                icon: 'invite',
                 label: chatAvailable ? '邀请协作' : '邀请协作（需协作模式）',
-                mobileLabel: '邀请',
+                shortLabel: '邀请',
                 onClick: toggleInvite
             })}
             {renderDockButton({
                 active: chatState.open,
-                badge: chatState.unread,
+                unread: chatState.unread,
                 disabled: !chatAvailable,
                 expanded: chatState.open,
-                icon: MessageCircleIcon,
+                icon: 'chat',
                 label: chatAvailable ? '项目聊天' : '项目聊天（需协作模式）',
-                mobileLabel: '聊天',
+                shortLabel: '聊天',
                 onClick: toggleChat
             })}
             {renderDockButton({
                 active: permissionsOpen,
                 disabled: !chatAvailable,
                 expanded: permissionsOpen,
-                icon: ShieldCheckIcon,
+                icon: 'permissions',
                 label: chatAvailable ? '角色权限' : '角色权限（需协作模式）',
-                mobileLabel: '权限',
+                shortLabel: '权限',
                 onClick: togglePermissions
             })}
             {renderDockButton({
-                icon: PuzzleIcon,
+                active: extensionLibraryVisible,
+                expanded: extensionLibraryVisible,
+                icon: 'extensions',
                 label: '扩展',
                 onClick: openExtensionLibrary
             })}
             {renderDockButton({
                 active: aiOpen,
                 expanded: aiOpen,
-                icon: SparklesIcon,
+                icon: 'assistant',
                 label: 'AI 助手',
                 onClick: toggleAi
             })}
@@ -423,58 +424,96 @@ const EditorDock = ({
                 active: backpackOpen,
                 disabled: !hasBackpack,
                 expanded: backpackOpen,
-                icon: BriefcaseIcon,
+                icon: 'backpack',
                 label: hasBackpack ? '书包' : '书包暂不可用',
-                mobileLabel: '书包',
+                shortLabel: '书包',
                 onClick: toggleBackpack
             })}
         </React.Fragment>
     );
 
     return (
-        <nav aria-label="编辑器快捷工具" className={styles.root} data-editor-dock ref={dockRef}>
-            <div className={styles.surface}>
-                {!readOnly && <div className={styles.tools}>
-                    {renderResource('sprite', '角色', CatIcon)}
-                    {renderResource('backdrop', '背景', ImageIcon)}
-                    {mobileLayout ? renderDockButton({
-                        active: openMenu === 'more',
-                        badge: chatState.unread,
-                        buttonRef: moreButtonRef,
-                        controls: 'editor-more-menu',
-                        expanded: openMenu === 'more',
-                        icon: EllipsisIcon,
-                        label: '更多',
-                        popup: 'dialog',
-                        onClick: () => toggleResourceMenu('more')
-                    }) : <React.Fragment>
-                        {renderSecondaryTools()}
-                    </React.Fragment>}
-                </div>}
-                <div className={styles.accountRow} data-editor-account-slot />
-                {mobileLayout && !readOnly && <EditorMoreMenu
-                    open={openMenu === 'more'}
-                    triggerRef={moreButtonRef}
-                    onClose={closeMenu}
+        <React.Fragment>
+            <nav
+                aria-label="编辑器快捷工具"
+                className={styles.root}
+                data-editor-dock
+                ref={dockRef}
+            >
+                <ExpandableTabs
+                    content={
+                        <React.Fragment>
+                            <div data-editor-dock-panel-slot />
+                            {saveAvailable && <DockSavePanel
+                                open={openMenu === 'save'}
+                                save={save}
+                                showSaveFilePicker={showSaveFilePicker}
+                            />}
+                            {mobileLayout && !readOnly && <EditorMoreMenu
+                                open={openMenu === 'more'}
+                                triggerRef={moreButtonRef}
+                                onClose={closeMenu}
+                            />}
+                        </React.Fragment>
+                    }
                 >
-                    {renderSecondaryTools()}
-                </EditorMoreMenu>}
-            </div>
-        </nav>
+                    {saveAvailable && <DockSaveButton
+                        open={openMenu === 'save'}
+                        save={save}
+                        onClick={event => {
+                            if (event.detail === 0 && openMenu !== 'save') requestAnimationFrame(() => {
+                                const panel = dockRef.current && dockRef.current.querySelector('#editor-dock-save-panel');
+                                if (panel && !panel.hidden) panel.focus({preventScroll: true});
+                            });
+                            toggleLocalMenu('save');
+                        }}
+                    />}
+                    {!readOnly && <div className={styles.tools}>
+                        {renderSecondaryTools()}
+                        {mobileLayout && renderDockButton({
+                            active: openMenu === 'more',
+                            buttonRef: moreButtonRef,
+                            controls: 'editor-more-menu',
+                            expanded: openMenu === 'more',
+                            icon: 'more',
+                            label: '更多',
+                            popup: 'dialog',
+                            onClick: () => toggleLocalMenu('more')
+                        })}
+                    </div>}
+                    <button
+                        aria-controls="editor-dock-content"
+                        aria-label="固定 Dock"
+                        aria-pressed={pinned}
+                        className={styles.pinButton}
+                        title={pinned ? '取消固定 Dock' : '固定 Dock，点击工作区时保持展开'}
+                        type="button"
+                        onClick={() => setPinned(previous => !previous)}
+                    >
+                        <Pin aria-hidden="true" size={16} />
+                    </button>
+                    <div className={styles.accountRow} data-editor-account-slot />
+                </ExpandableTabs>
+            </nav>
+            {!readOnly && <DockGuide onViewChange={onGuideViewChange} dockRef={dockRef} mobileLayout={mobileLayout} ready={guideReady} saveAvailable={saveAvailable} />}
+        </React.Fragment>
     );
 };
 
 EditorDock.propTypes = {
+    extensionLibraryVisible: PropTypes.bool,
     hasBackpack: PropTypes.bool,
-    isRtl: PropTypes.bool,
+    guideReady: PropTypes.bool,
+    onGuideViewChange: PropTypes.func,
     mobileLayout: PropTypes.bool,
     readOnly: PropTypes.bool,
-    onOpenBackdropLibrary: PropTypes.func.isRequired,
-    onOpenExtensionLibrary: PropTypes.func.isRequired,
-    onOpenSpriteLibrary: PropTypes.func.isRequired
+    saveAvailable: PropTypes.bool,
+    showSaveFilePicker: PropTypes.func,
+    onOpenExtensionLibrary: PropTypes.func.isRequired
 };
 
 EditorDock.defaultProps = {
+    extensionLibraryVisible: false,
     hasBackpack: false,
     mobileLayout: false,
     readOnly: false

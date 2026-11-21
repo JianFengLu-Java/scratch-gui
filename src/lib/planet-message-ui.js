@@ -2,7 +2,7 @@ let pendingRuntime = null;
 
 const availableRuntime = () => {
     const runtime = window.PlanetMessageUi;
-    return runtime && runtime.messageUiVersion >= 4 && typeof runtime.mountBubbleMessage === 'function' &&
+    return runtime && runtime.messageUiVersion >= 8 && typeof runtime.mountBubbleMessage === 'function' &&
         typeof runtime.mountComposer === 'function' &&
         typeof runtime.splitEifEmojiTokens === 'function' ? runtime : null;
 };
@@ -29,7 +29,7 @@ export const loadPlanetMessageUi = () => {
             }
         };
         timeout = setTimeout(() => finish(new Error('消息输入框加载超时')), 15000);
-        script.src = '/editor-chat-ui/runtime.js?v=4';
+        script.src = '/create/message-ui.js?v=8';
         script.async = true;
         script.onload = () => finish(availableRuntime() ? null : new Error('消息组件不可用'));
         script.onerror = () => finish(new Error('消息输入框加载失败'));

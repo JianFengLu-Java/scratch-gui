@@ -313,15 +313,6 @@
     background: var(--tw-status-success, #16a34a);
 }
 
-.ownerBadge {
-    background: var(--tw-dialog-accent, #f5f5f5);
-    border: 1px solid var(--tw-dialog-border, #e5e5e5);
-    border-radius: 999px;
-    color: var(--tw-dialog-muted-foreground, #737373);
-    font-size: .58rem;
-    padding: .2rem .42rem;
-}
-
 .iconButton {
     flex: 0 0 auto;
     height: 1.9rem;
@@ -458,3 +449,28 @@
         transform: rotate(360deg);
     }
 }
+
+[data-editor-dock-panel-slot] .body {
+    padding: .75rem var(--dock-inset);
+    gap: .75rem;
+}
+[data-editor-dock-panel-slot] .section { border-radius: var(--dock-radius); flex: none; }
+[data-editor-dock-panel-slot] .sectionHeader,
+[data-editor-dock-panel-slot] .personRow { padding: .375rem .625rem; gap: var(--dock-gap); }
+[data-editor-dock-panel-slot] .sectionHeader > div {
+    flex-flow: row wrap;
+    align-items: baseline;
+    gap: .25rem var(--dock-gap);
+}
+[data-editor-dock-panel-slot] .sectionHeader p { margin: 0; }
+[data-editor-dock-panel-slot] .rowButton, [data-editor-dock-panel-slot] .secondaryButton,
+[data-editor-dock-panel-slot] .confirmActions button, [data-editor-dock-panel-slot] .inputGroup button {
+    min-height: var(--dock-control);
+    font-size: var(--dock-text);
+}
+[data-editor-dock-panel-slot] .sectionHeader h3, [data-editor-dock-panel-slot] .personCopy strong,
+[data-editor-dock-panel-slot] .empty strong, [data-editor-dock-panel-slot] .search input,
+[data-editor-dock-panel-slot] .inputGroup input { font-size: var(--dock-text); }
+[data-editor-dock-panel-slot] .personCopy small, [data-editor-dock-panel-slot] .sectionHeader p,
+[data-editor-dock-panel-slot] .success, [data-editor-dock-panel-slot] .error { font-size: var(--dock-caption); }
+[data-editor-dock-panel-slot] .iconButton { height: var(--dock-control); width: var(--dock-control); }

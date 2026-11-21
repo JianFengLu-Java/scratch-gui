@@ -51,6 +51,7 @@ class LibraryItem extends React.PureComponent {
         }
 
         if (
+            !this.props.extensionEnabled &&
             !this.props.favorite &&
             this.props.incompatibleWithScratch &&
             !e.shiftKey &&
@@ -153,6 +154,7 @@ class LibraryItem extends React.PureComponent {
                 intl={this.props.intl}
                 bluetoothRequired={this.props.bluetoothRequired}
                 collaborator={this.props.collaborator}
+                compatibilityNotice={this.props.compatibilityNotice}
                 description={this.props.description}
                 disabled={this.props.disabled}
                 extensionId={this.props.extensionId}
@@ -192,6 +194,7 @@ LibraryItem.propTypes = {
     intl: intlShape,
     bluetoothRequired: PropTypes.bool,
     collaborator: PropTypes.string,
+    compatibilityNotice: PropTypes.node,
     description: PropTypes.oneOfType([
         PropTypes.string,
         PropTypes.node

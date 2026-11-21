@@ -3,6 +3,7 @@ import PropTypes from 'prop-types';
 import {connect} from 'react-redux';
 import {FormattedMessage} from 'react-intl';
 import Modal from '../../containers/modal.jsx';
+import createAchievementMessageId from '../../lib/planet-achievement-message-id';
 import styles from './planet-achievement-manager.css';
 
 export const MANAGE_ACHIEVEMENTS = 'PLANET_ACHIEVEMENT_MANAGE';
@@ -28,7 +29,7 @@ export const PlanetAchievementManager = ({vm, theme}) => {
                 setReady(false);
                 setFailed(false);
                 setAttempt(0);
-                setContext({projectId: String(projectId), channel: crypto.randomUUID()});
+                setContext({projectId: String(projectId), channel: createAchievementMessageId()});
             }
         };
         vm.runtime.on(MANAGE_ACHIEVEMENTS, open);

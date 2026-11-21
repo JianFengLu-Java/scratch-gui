@@ -1,68 +1,24 @@
 import PropTypes from 'prop-types';
 import React from 'react';
-import {ChevronDownIcon, SettingsIcon} from 'lucide-react';
+import {PuzzleIcon} from 'lucide-react';
 
-import LanguageMenu from './language-menu.jsx';
-import MenuBarMenu from './menu-bar-menu.jsx';
-import {MenuSection} from '../menu/menu.jsx';
-import MenuLabel from './tw-menu-label.jsx';
-import TWAccentThemeMenu from './tw-theme-accent.jsx';
-import TWGuiThemeMenu from './tw-theme-gui.jsx';
-import TWBlocksThemeMenu from './tw-theme-blocks.jsx';
+import {MenuItem, MenuSection} from '../menu/menu.jsx';
 import TWDesktopSettings from './tw-desktop-settings.jsx';
 
-import menuBarStyles from './menu-bar.css';
-import styles from './settings-menu.css';
-
-const SettingsMenu = ({
-    canChangeLanguage,
-    canChangeTheme,
-    isRtl,
-    onClickDesktopSettings,
-    onOpenCustomSettings,
-    onRequestClose,
-    onRequestOpen,
-    settingsMenuOpen
-}) => (
-    <MenuLabel
-        open={settingsMenuOpen}
-        onOpen={onRequestOpen}
-        onClose={onRequestClose}
-    >
-        <SettingsIcon data-icon="inline-start" />
-        <span className={styles.dropdownLabel}>{'设置'}</span>
-        <ChevronDownIcon data-icon="inline-end" />
-        <MenuBarMenu
-            className={menuBarStyles.menuBarMenu}
-            open={settingsMenuOpen}
-            place={isRtl ? 'left' : 'right'}
-        >
-            <MenuSection>
-                {canChangeLanguage && <LanguageMenu onRequestCloseSettings={onRequestClose} />}
-                {canChangeTheme && (
-                    <React.Fragment>
-                        <TWGuiThemeMenu />
-                        <TWBlocksThemeMenu
-                            onOpenCustomSettings={onOpenCustomSettings}
-                        />
-                        <TWAccentThemeMenu />
-                    </React.Fragment>
-                )}
-                {onClickDesktopSettings && <TWDesktopSettings onClick={onClickDesktopSettings} />}
-            </MenuSection>
-        </MenuBarMenu>
-    </MenuLabel>
-);
-
-SettingsMenu.propTypes = {
-    canChangeLanguage: PropTypes.bool,
-    canChangeTheme: PropTypes.bool,
-    isRtl: PropTypes.bool,
-    onClickDesktopSettings: PropTypes.func,
-    onOpenCustomSettings: PropTypes.func,
-    onRequestClose: PropTypes.func,
-    onRequestOpen: PropTypes.func,
-    settingsMenuOpen: PropTypes.bool
+const EditorPreferences = ({onClickAddonSettings, onClickDesktopSettings}) => {
+    if (!onClickAddonSettings && !onClickDesktopSettings) return null;
+    return (
+        <MenuSection>
+            {onClickAddonSettings && (
+                <MenuItem icon={PuzzleIcon} onClick={onClickAddonSettings}>插件设置</MenuItem>
+            )}
+            {onClickDesktopSettings && <TWDesktopSettings onClick={onClickDesktopSettings} />}
+        </MenuSection>
+    );
 };
 
-export default SettingsMenu;
+EditorPreferences.propTypes = {
+    onClickAddonSettings: PropTypes.func,
+    onClickDesktopSettings: PropTypes.func
+};
+export default EditorPreferences;

@@ -13,6 +13,7 @@ const VOICE_ICE_REFRESH_MIN_DELAY_MS = 30 * 1000;
 const SESSION_REPLACED_CLOSE_CODE = 4001;
 let latestChatState = null;
 let latestVoiceState = null;
+let latestPresence = null;
 
 const normalizeCollaborationPerson = person => ({
     ...person,
@@ -37,6 +38,7 @@ export const mergePlanetChatMessages = (existing, incoming) => {
 const normalizeParticipants = participants => (Array.isArray(participants) ?
     participants.map(normalizeCollaborationPerson) : []);
 
+export const PLANET_COLLABORATION_PRESENCE_EVENT = 'planet-collaboration-presence';
 export const PLANET_COLLABORATION_STATUS_EVENT = 'planet-collaboration-status';
 export const PLANET_COLLABORATION_REMOTE_APPLIED_EVENT = 'planet-collaboration-remote-applied';
 export const PLANET_COLLABORATION_CURSOR_EVENT = 'planet-collaboration-cursor';
@@ -56,6 +58,9 @@ export const collaborationEnabled = () => {
 export const emitPlanetCollaborationStatus = detail => {
     window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_STATUS_EVENT, {detail}));
 };
+
+export const getPlanetCollaborationPresence = projectId => (latestPresence &&
+    latestPresence.projectId === String(projectId) ? latestPresence : null);
 
 export const getPlanetCollaborationVoiceState = () => {
     if (!latestVoiceState) return null;
@@ -124,8 +129,9 @@ export const loadPlanetProjectChatHistory = async (projectId, before, signal) =>
 
 export const resolvePlanetCollaborationWebSocketUrl = (projectId, ticket) => {
     const origin = new URL(window.location.origin);
-    // Development pages use the API port on the same host, including LAN addresses.
-    if (['3000', '5173', '5174'].includes(origin.port)) {
+    // Plain HTTP development connects directly to Spring. HTTPS keeps the
+    // same-origin TLS entry, which proxies WebSocket upgrades to the API.
+    if (origin.protocol === 'http:' && ['3000', '5173', '5174'].includes(origin.port)) {
         origin.port = '8080';
     }
     origin.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:';
@@ -208,6 +214,7 @@ export class PlanetYjsCollaboration {
     }
 
     async handleMessage (event) {
+        if (this.destroyed || this.replaced) return;
         if (event.data instanceof ArrayBuffer) {
             Y.applyUpdate(this.doc, new Uint8Array(event.data), REMOTE_ORIGIN);
             return;
@@ -290,38 +297,35 @@ export class PlanetYjsCollaboration {
             if (!this.project.has('snapshot')) await this.publishCurrentProject();
             this.status({status: 'connected'});
         } else if (message.type === 'presence') {
+            const participants = normalizeParticipants(message.participants);
+            latestPresence = {projectId: this.projectId, sessionId: this.sessionId, participants};
+            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PRESENCE_EVENT));
             this.status({
                 status: 'connected',
                 participantCount: message.participantCount,
-                participants: normalizeParticipants(message.participants)
+                participants
             });
-        } else if (message.type === 'role-locks' || message.type === 'role-lock-granted' ||
-            message.type === 'role-lock-denied') {
-            if (message.type === 'role-locks' && this.activeRole) {
-                const current = message.locks.find(lock => lock.targetId === this.activeRole.targetId);
-                this.roleLockGranted = Boolean(current && current.sessionId === this.sessionId);
-            } else if (message.type === 'role-lock-granted' && message.lock && this.activeRole &&
-                message.lock.targetId === this.activeRole.targetId) {
-                this.roleLockGranted = message.lock.sessionId === this.sessionId;
-            } else if (message.type === 'role-lock-denied' && message.lock && this.activeRole &&
-                message.lock.targetId === this.activeRole.targetId) {
-                this.roleLockGranted = false;
-            } else if (message.type === 'role-lock-denied' && this.activeRole &&
-                message.targetId === this.activeRole.targetId) {
-                this.roleLockGranted = false;
-            }
+        } else if (message.type === 'role-locks') {
+            const locks = message.locks || [];
+            const current = this.activeRole && locks.find(lock => lock.targetId === this.activeRole.targetId);
+            this.roleLockGranted = Boolean(current && current.sessionId === this.sessionId);
             window.dispatchEvent(new CustomEvent(PLANET_ROLE_LOCK_STATUS_EVENT, {
                 detail: {...message, sessionId: this.sessionId}
             }));
-            if (message.type === 'role-locks' && this.activeRole &&
-                !message.locks.some(lock => lock.targetId === this.activeRole.targetId)) {
-                this.flushRoleLock();
-            }
-        } else if (message.type === 'collaboration-permissions-updated') {
-            this.roleLockGranted = false;
-            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSION_EVENT, {
-                detail: message
+            if (!current && !this.rolePermissionDenied) this.flushRoleLock();
+        } else if (message.type === 'role-lock-granted' || message.type === 'role-lock-denied') {
+            const targetId = message.lock ? message.lock.targetId : message.targetId;
+            if (!this.activeRole || targetId !== this.activeRole.targetId) return;
+            this.lockRequested = false;
+            this.rolePermissionDenied = message.reason === 'NOT_ASSIGNED';
+            this.roleLockGranted = message.type === 'role-lock-granted' && message.lock.sessionId === this.sessionId;
+            window.dispatchEvent(new CustomEvent(PLANET_ROLE_LOCK_STATUS_EVENT, {
+                detail: {...message, sessionId: this.sessionId}
             }));
+        } else if (message.type === 'collaboration-permissions-updated') {
+            this.rolePermissionDenied = false;
+            this.roleLockGranted = false;
+            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSION_EVENT, {detail: message}));
             this.flushRoleLock();
         } else if (message.type === 'cursor') {
             window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_CURSOR_EVENT, {
@@ -406,13 +410,17 @@ export class PlanetYjsCollaboration {
 
     requestRoleLock (targetId, targetName) {
         if (!targetId || !targetName) return;
-        if (this.activeRole && this.activeRole.targetId === targetId &&
-            this.activeRole.targetName === targetName) return;
+        if (this.activeRole && this.activeRole.targetId === targetId) {
+            this.activeRole.targetName = targetName;
+            return;
+        }
         if (this.activeRole && this.activeRole.targetId !== targetId) {
             this.publishCursor(0, 0, false);
             this.sendJson({type: 'role-unlock', targetId: this.activeRole.targetId});
             this.roleLockGranted = false;
         }
+        this.lockRequested = false;
+        this.rolePermissionDenied = false;
         this.activeRole = {targetId, targetName};
         window.dispatchEvent(new CustomEvent(PLANET_ROLE_LOCK_STATUS_EVENT, {
             detail: {type: 'role-lock-pending', targetId, targetName, sessionId: this.sessionId}
@@ -421,7 +429,9 @@ export class PlanetYjsCollaboration {
     }
 
     flushRoleLock () {
-        if (!this.activeRole) return;
+        if (!this.activeRole || !this.sessionId || this.lockRequested || this.rolePermissionDenied ||
+            !this.socket || this.socket.readyState !== WebSocket.OPEN) return;
+        this.lockRequested = true;
         this.sendJson({type: 'role-lock', ...this.activeRole});
     }
 
@@ -489,6 +499,10 @@ export class PlanetYjsCollaboration {
     clearTransientUi (reason = 'closed') {
         clearTimeout(this.voiceIceRefreshTimer);
         this.voiceIceRefreshTimer = null;
+        if (getPlanetCollaborationPresence(this.projectId)) {
+            latestPresence = null;
+            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PRESENCE_EVENT));
+        }
         latestChatState = null;
         latestVoiceState = null;
         window.dispatchEvent(new CustomEvent(PLANET_ROLE_LOCK_STATUS_EVENT, {

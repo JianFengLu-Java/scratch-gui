@@ -1,6 +1,7 @@
 import React from 'react';
 import {UsersIcon} from 'lucide-react';
 import PropTypes from 'prop-types';
+import {connect} from 'react-redux';
 
 import {
     collaborationEnabled,
@@ -10,7 +11,7 @@ import {
 import {PLANET_COLLABORATION_INVITE_READY_EVENT} from '../../lib/editor-dock-events';
 import {isPlanetProjectRoute} from '../../lib/planet-project-loader';
 
-import styles from './planet-collaboration-status.css';
+import styles from './menu-bar.css';
 
 class PlanetCollaborationStatus extends React.Component {
     constructor (props) {
@@ -29,7 +30,7 @@ class PlanetCollaborationStatus extends React.Component {
         window.removeEventListener(PLANET_COLLABORATION_INVITATION_EVENT, this.handleInvitation);
     }
     handleStatus (event) {
-        this.setState(previous => ({...previous, ...(event.detail || {status: 'error'})}));
+        this.setState({message: null, ...(event.detail || {status: 'error'})});
     }
     handleInvitation (event) {
         this.setState({invitation: event.detail || null});
@@ -67,37 +68,17 @@ class PlanetCollaborationStatus extends React.Component {
         return (
             <button
                 aria-label={this.state.message ? `${this.label()}：${this.state.message}` : this.label()}
-                className={[
-                    styles.status, styles[this.state.status], this.state.invitation ? styles.invitation : ''
-                ].join(' ')}
+                className={styles.commandButton}
+                data-invitation={Boolean(this.state.invitation)}
+                data-state={this.state.status}
                 disabled={!this.props.projectId && !this.state.invitation}
                 onClick={this.handleClick}
                 title={this.state.message || this.label()}
                 type="button"
             >
-                <UsersIcon
-                    aria-hidden="true"
-                    className={styles.mobileIcon}
-                />
-                <span
-                    aria-hidden="true"
-                    className={styles.dot}
-                />
-                <span
-                    aria-hidden="true"
-                    className={styles.mobilePrefix}
-                >{'协作'}</span>
-                <span className={styles.desktopLabel}>{this.label()}</span>
-                <span className={styles.mobileLabel}>{this.state.invitation ? '新邀请' :
-                    this.state.status === 'connected' && this.state.participantCount > 1 ?
-                        `${this.state.participantCount}人` : ({
-                            applying: '同步中',
-                            connected: '已连接',
-                            connecting: '连接中',
-                            disconnected: '已断开',
-                            replaced: '已接管',
-                            error: '连接失败'
-                        })[this.state.status] || '连接失败'}</span>
+                <UsersIcon aria-hidden="true" />
+                <span id="planet-collaboration-label">{this.label()}</span>
+                <span aria-hidden="true" className={styles.statusDot} />
             </button>
         );
     }
@@ -107,4 +88,4 @@ PlanetCollaborationStatus.propTypes = {
     projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number])
 };
 
-export default PlanetCollaborationStatus;
+export default connect(state => ({projectId: state.scratchGui.projectState.projectId}))(PlanetCollaborationStatus);

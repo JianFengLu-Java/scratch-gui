@@ -9,7 +9,6 @@ import {
     SearchIcon,
     SendIcon,
     Trash2Icon,
-    UserPlusIcon,
     UsersIcon
 } from 'lucide-react';
 import PropTypes from 'prop-types';
@@ -203,7 +202,7 @@ const PlanetCollaborationInvite = ({projectId}) => {
             actions={refreshButton}
             className={styles.panel}
             dragLabel="拖动邀请协作窗口"
-            icon={UserPlusIcon}
+            illustration="invite"
             mobileFullScreen
             onClose={() => setOpen(false)}
             panelId="invite"
@@ -289,7 +288,7 @@ const PlanetCollaborationInvite = ({projectId}) => {
                                             <strong className={classNames({[styles.memberName]: friend.member})}>
                                                 {friend.nickname || '好友'}
                                             </strong>
-                                            <small>{friend.uid ? `@${friend.uid}` : '好友'}</small>
+                                            {friend.uid && <small>{`@${friend.uid}`}</small>}
                                         </span>
                                         <button
                                             className={styles.rowButton}
@@ -319,9 +318,6 @@ const PlanetCollaborationInvite = ({projectId}) => {
                                 <h3>{'项目成员'}</h3>
                                 <p>{`${data.members.length} 人`}</p>
                             </div>
-                            {data.canManage ? null : (
-                                <span className={styles.ownerBadge}>{'房主管理'}</span>
-                            )}
                         </header>
                         <div className={styles.list}>
                             {data.members.map(member => {

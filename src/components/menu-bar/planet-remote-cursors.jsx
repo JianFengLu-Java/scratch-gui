@@ -9,7 +9,6 @@ import {
 } from '../../lib/planet-collaboration';
 import {getSelectedTarget} from '../../lib/planet-collaboration-targets';
 import {isPlanetProjectRoute} from '../../lib/planet-project-loader';
-import {COSTUMES_TAB_INDEX} from '../../reducers/editor-tab';
 
 import styles from './planet-remote-cursors.css';
 
@@ -102,10 +101,7 @@ PlanetRemoteCursors.propTypes = {
 
 const mapStateToProps = state => {
     const targets = state.scratchGui.targets;
-    const selected = getSelectedTarget(
-        targets,
-        state.scratchGui.editorTab.activeTabIndex === COSTUMES_TAB_INDEX
-    );
+    const selected = getSelectedTarget(targets);
     return {
         editingTargetKey: selected && selected.targetId
     };

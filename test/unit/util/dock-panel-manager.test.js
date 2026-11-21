@@ -1,4 +1,4 @@
-import {registerDockPanel} from '../../../src/lib/dock-panel-manager';
+import {closeDockPanels, registerDockPanel} from '../../../src/lib/dock-panel-manager';
 
 describe('dock panel manager', () => {
     const registrations = [];
@@ -89,5 +89,13 @@ describe('dock panel manager', () => {
 
         expect(second.onClose).toHaveBeenCalledTimes(1);
         expect(first.onClose).not.toHaveBeenCalled();
+    });
+
+    test('dismissing a dock closes only the panels mounted inside it', () => {
+        const embedded = register('backpack');
+        const standalone = register('chat');
+        closeDockPanels({contains: element => element === embedded.element});
+        expect(embedded.onClose).toHaveBeenCalledTimes(1);
+        expect(standalone.onClose).not.toHaveBeenCalled();
     });
 });

@@ -39,6 +39,7 @@ const ProjectTitleInput = ({
     };
     return (
         <BufferedInput
+            aria-label={intl.formatMessage(messages.projectTitlePlaceholder)}
             className={classNames(styles.titleField, className)}
             maxLength="40"
             placeholder={intl.formatMessage(messages.projectTitlePlaceholder)}

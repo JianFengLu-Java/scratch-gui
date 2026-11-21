@@ -1,5 +1,8 @@
 /* eslint-disable react/jsx-no-bind, react/jsx-handler-names */
 import React from 'react';
+import PropTypes from 'prop-types';
+import {createPortal} from 'react-dom';
+import menuStyles from './menu-bar.css';
 import {BookOpenIcon, XIcon} from 'lucide-react';
 import styles from './workspace-placeholder.css';
 
@@ -43,25 +46,10 @@ class WorkspacePlaceholder extends React.Component {
     }
     close () {
         this.stop();
-        this.setState({open: false}, () => this.trigger.current.focus());
+        this.setState({open: false}, () => (this.props.returnFocusRef || this.trigger).current.focus());
     }
     render () {
-        return (<React.Fragment>
-            <button
-                ref={this.trigger}
-                type="button"
-                className={styles.trigger}
-                aria-expanded={this.state.open}
-                aria-label="课程"
-                onClick={() => this.setState({open: !this.state.open}, this.clamp)}
-                title="选课并在浮窗中观看"
-            >
-                <BookOpenIcon
-                    size={16}
-                    aria-hidden="true"
-                /><span>{'课程'}</span>
-            </button>
-            {this.state.open && <section
+        const panel = this.state.open && (<section
                 ref={this.panel}
                 role="dialog"
                 aria-label="课程学习浮窗"
@@ -114,9 +102,33 @@ class WorkspacePlaceholder extends React.Component {
                     allow="autoplay; fullscreen; picture-in-picture"
                     allowFullScreen
                 />
-            </section>}
+            </section>);
+        return (<React.Fragment>
+            <button
+                ref={this.trigger}
+                type="button"
+                className={menuStyles.commandButton}
+                aria-haspopup="dialog"
+                aria-label="课程"
+                data-guide-target="course"
+                data-menu-icon="course"
+                onClick={() => {
+                    if (this.props.onOpen) this.props.onOpen();
+                    this.setState({open: true}, this.clamp);
+                }}
+                title="选课并在浮窗中观看"
+            >
+                <span>{'课程'}</span>
+            </button>
+            {panel && this.props.portalTarget ? createPortal(panel, this.props.portalTarget) : panel}
         </React.Fragment>);
     }
 }
+
+WorkspacePlaceholder.propTypes = {
+    onOpen: PropTypes.func,
+    portalTarget: PropTypes.object,
+    returnFocusRef: PropTypes.shape({current: PropTypes.any})
+};
 
 export default WorkspacePlaceholder;

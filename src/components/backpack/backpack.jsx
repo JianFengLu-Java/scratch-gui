@@ -1,7 +1,7 @@
 import React from 'react';
 import PropTypes from 'prop-types';
 import classNames from 'classnames';
-import {BriefcaseIcon, PlusIcon} from 'lucide-react';
+import {PlusIcon} from 'lucide-react';
 import {FormattedMessage, defineMessages, injectIntl, intlShape} from 'react-intl';
 import DockPanel from '../editor-dock/dock-panel.jsx';
 import DragConstants from '../../lib/drag-constants';
@@ -70,9 +70,8 @@ const Backpack = ({
     return expanded ? (
         <DockPanel
             className={styles.backpackPanel}
-            description="选择素材后添加，电脑也可拖拽复用"
             dragLabel="拖动书包窗口"
-            icon={BriefcaseIcon}
+            illustration="backpack"
             onClose={onClose}
             panelId="backpack"
             title="书包"
@@ -83,17 +82,16 @@ const Backpack = ({
                     <select
                         aria-label="书包素材添加目标"
                         disabled={importing || newSprite}
-                        value={targetId || ''}
+                        value={newSprite ? '' : (targetId || '')}
                         onChange={onSelectTarget}
                     >
-                        {!target && <option value="">{'选择角色或舞台'}</option>}
+                        {newSprite ? <option value="">{'新角色'}</option> : !target && <option value="">{'选择角色或舞台'}</option>}
                         {targets.map(item => (<option
                             key={item.id}
                             value={item.id}
                         >{item.name}</option>))}
                     </select>
                 </label>
-                <span>{newSprite ? '角色素材将作为新角色添加' : '造型、声音和积木加入所选目标'}</span>
             </div>
             <div
                 className={classNames(styles.backpackList, {
@@ -170,13 +168,12 @@ const Backpack = ({
             </div>
             <div className={styles.importBar}>
                 <div className={styles.importCopy}>
-                    <strong>{selectedItem ? selectedItem.name : '选择要添加的素材'}</strong>
+                    {selectedItem && <strong>{selectedItem.name}</strong>}
                     <span
                         className={importFailed ? styles.importError : null}
                         role={importFailed ? 'alert' : 'status'}
                     >
-                        {importing ? '正在添加，请稍候…' : importMessage ||
-                        (selectedItem ? intl.formatMessage(labelMap[selectedItem.type]) : '支持角色、造型、声音和积木')}
+                        {importing ? '正在添加…' : importMessage}
                     </span>
                 </div>
                 <button
@@ -187,7 +184,7 @@ const Backpack = ({
                     onClick={onImport}
                 >
                     <PlusIcon aria-hidden="true" />
-                    <span>{importing ? '添加中…' : newSprite ? '添加新角色' : '添加到所选目标'}</span>
+                    <span>{importing ? '添加中…' : newSprite ? '添加新角色' : '添加'}</span>
                 </button>
             </div>
         </DockPanel>

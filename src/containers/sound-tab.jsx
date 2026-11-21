@@ -1,18 +1,11 @@
 import PropTypes from 'prop-types';
 import React from 'react';
 import bindAll from 'lodash.bindall';
-import {defineMessages, intlShape, injectIntl} from 'react-intl';
 import VM from 'scratch-vm';
 
 import AssetPanel from '../components/asset-panel/asset-panel.jsx';
 import soundIcon from '../components/asset-panel/icon--sound.svg';
 import soundIconRtl from '../components/asset-panel/icon--sound-rtl.svg';
-import addSoundFromLibraryIcon from '../components/asset-panel/icon--add-sound-lib.svg';
-import addSoundFromRecordingIcon from '../components/asset-panel/icon--add-sound-record.svg';
-import fileUploadIcon from '../components/action-menu/icon--file-upload.svg';
-import surpriseIcon from '../components/action-menu/icon--surprise.svg';
-import searchIcon from '../components/action-menu/icon--search.svg';
-
 import RecordModal from './record-modal.jsx';
 import SoundEditor from './sound-editor.jsx';
 import SoundLibrary from './sound-library.jsx';
@@ -51,12 +44,23 @@ class SoundTab extends React.Component {
             'handleExportSound',
             'handleNewSound',
             'handleSurpriseSound',
-            'handleFileUploadClick',
             'handleSoundUpload',
+            'handleResourceCommand',
             'handleDrop',
             'setFileInput'
         ]);
         this.state = {selectedSoundIndex: 0};
+    }
+
+    handleResourceCommand (command) {
+        const {readOnly, vm} = this.props;
+        if (readOnly || !vm.editingTarget || !vm.runtime.audioEngine) return;
+        switch (command) {
+        case 'sound-library': this.props.onNewSoundFromLibraryClick(); break;
+        case 'sound-record': this.props.onNewSoundFromRecordingClick(); break;
+        case 'sound-surprise': this.handleSurpriseSound(); break;
+        case 'sound-upload': this.fileInput.click(); break;
+        }
     }
 
     componentWillReceiveProps (nextProps) {
@@ -127,10 +131,6 @@ class SoundTab extends React.Component {
         });
     }
 
-    handleFileUploadClick () {
-        this.fileInput.click();
-    }
-
     handleSoundUpload (e) {
         const storage = this.props.vm.runtime.storage;
         const targetId = this.props.vm.editingTarget.id;
@@ -177,11 +177,8 @@ class SoundTab extends React.Component {
     render () {
         const {
             dispatchUpdateRestore, // eslint-disable-line no-unused-vars
-            intl,
             isRtl,
             vm,
-            onNewSoundFromLibraryClick,
-            onNewSoundFromRecordingClick,
             readOnly
         } = this.props;
 
@@ -202,56 +199,11 @@ class SoundTab extends React.Component {
             }
         )) : [];
 
-        const messages = defineMessages({
-            fileUploadSound: {
-                defaultMessage: 'Upload Sound',
-                description: 'Button to upload sound from file in the editor tab',
-                id: 'gui.soundTab.fileUploadSound'
-            },
-            surpriseSound: {
-                defaultMessage: 'Surprise',
-                description: 'Button to get a random sound in the editor tab',
-                id: 'gui.soundTab.surpriseSound'
-            },
-            recordSound: {
-                defaultMessage: 'Record',
-                description: 'Button to record a sound in the editor tab',
-                id: 'gui.soundTab.recordSound'
-            },
-            addSound: {
-                defaultMessage: 'Choose a Sound',
-                description: 'Button to add a sound in the editor tab',
-                id: 'gui.soundTab.addSoundFromLibrary'
-            }
-        });
-
         return (
             <AssetPanel
-                buttons={isSupported && !readOnly ? [{
-                    title: intl.formatMessage(messages.addSound),
-                    img: addSoundFromLibraryIcon,
-                    onClick: onNewSoundFromLibraryClick
-                }, {
-                    title: intl.formatMessage(messages.fileUploadSound),
-                    img: fileUploadIcon,
-                    onClick: this.handleFileUploadClick,
-                    fileAccept: '.wav, .mp3, .ogg, .flac, .aac, .m4a',
-                    fileChange: this.handleSoundUpload,
-                    fileInput: this.setFileInput,
-                    fileMultiple: true
-                }, {
-                    title: intl.formatMessage(messages.surpriseSound),
-                    img: surpriseIcon,
-                    onClick: this.handleSurpriseSound
-                }, {
-                    title: intl.formatMessage(messages.recordSound),
-                    img: addSoundFromRecordingIcon,
-                    onClick: onNewSoundFromRecordingClick
-                }, {
-                    title: intl.formatMessage(messages.addSound),
-                    img: searchIcon,
-                    onClick: onNewSoundFromLibraryClick
-                }] : []}
+                resourceDisabled={!isSupported}
+                resourceKind="sound"
+                onResourceCommand={this.handleResourceCommand}
                 dragType={DragConstants.SOUND}
                 isRtl={isRtl}
                 items={sounds}
@@ -263,6 +215,14 @@ class SoundTab extends React.Component {
                 onExportClick={readOnly ? null : this.handleExportSound}
                 onItemClick={this.handleSelectSound}
             >
+                {!readOnly && <input
+                    accept=".wav,.mp3,.ogg,.flac,.aac,.m4a"
+                    hidden
+                    multiple
+                    ref={this.setFileInput}
+                    type="file"
+                    onChange={this.handleSoundUpload}
+                />}
                 {sprite.sounds && sprite.sounds[this.state.selectedSoundIndex] ? (
                     isSupported ? (
                         <SoundEditor soundIndex={this.state.selectedSoundIndex} />
@@ -290,7 +250,6 @@ class SoundTab extends React.Component {
 SoundTab.propTypes = {
     dispatchUpdateRestore: PropTypes.func,
     editingTarget: PropTypes.string,
-    intl: intlShape,
     isRtl: PropTypes.bool,
     onActivateCostumesTab: PropTypes.func.isRequired,
     onCloseImporting: PropTypes.func.isRequired,
@@ -327,10 +286,7 @@ const mapStateToProps = state => ({
 
 const mapDispatchToProps = dispatch => ({
     onActivateCostumesTab: () => dispatch(activateTab(COSTUMES_TAB_INDEX)),
-    onNewSoundFromLibraryClick: e => {
-        e.preventDefault();
-        dispatch(openSoundLibrary());
-    },
+    onNewSoundFromLibraryClick: () => dispatch(openSoundLibrary()),
     onNewSoundFromRecordingClick: () => {
         dispatch(openSoundRecorder());
     },
@@ -345,8 +301,8 @@ const mapDispatchToProps = dispatch => ({
 });
 
 export default errorBoundaryHOC('Sound Tab')(
-    injectIntl(connect(
+    connect(
         mapStateToProps,
         mapDispatchToProps
-    )(SoundTab))
+    )(SoundTab)
 );

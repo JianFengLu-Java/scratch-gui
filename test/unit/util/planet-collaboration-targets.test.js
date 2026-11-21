@@ -30,39 +30,21 @@ const targets = {
 };
 
 describe('planet collaboration targets', () => {
-    test('lists stage, sprites and their costumes as separate targets', () => {
-        const result = listPermissionTargets(targets);
-
-        expect(result.map(target => target.kind)).toEqual([
-            'stage',
-            'costume',
-            'sprite',
-            'costume'
-        ]);
-        expect(result[3]).toMatchObject({parentName: '星球猫', targetName: '行走'});
-        expect(result[3].targetId).toMatch(/^costume:sprite-[a-z0-9]+:/);
+    test('only the stage and sprites are assignable, including projects with existing name-based grants', () => {
+        expect(listPermissionTargets(targets).map(t => t.targetId)).toEqual(['stage', 'sprite:星球猫']);
+        expect(getSelectedTarget({...targets, editingTarget: 'stage-1'}).targetId).toBe('stage');
     });
 
-    test('uses the active costume while the costume editor is open', () => {
-        const listedCostume = listPermissionTargets(targets)[3];
-        const selected = getSelectedTarget(targets, true);
-
-        expect(selected.targetId).toBe(listedCostume.targetId);
-        expect(selected.targetName).toBe('行走 · 星球猫');
+    test('drawing, adding costumes and renaming a sprite keep its permission key', () => {
+        const sprite = {...targets.sprites['sprite-1'], planetRoleId: 'sprite:星球猫', name: '改名'};
+        for (const costumes of [[], [costume], [{name: '新造型', assetId: 'changed'}]]) {
+            expect(getSelectedTarget({...targets, sprites: {'sprite-1': {...sprite, costumes}}}))
+                .toMatchObject({targetId: 'sprite:星球猫', targetName: '改名'});
+        }
     });
 
-    test('restores the owner and costume index after a remote project update', () => {
-        const listedCostume = listPermissionTargets(targets)[3];
-        const runtimeTarget = {
-            getName: () => '星球猫',
-            isOriginal: true,
-            isStage: false,
-            sprite: {costumes: [costume]}
-        };
-
-        expect(findVmTarget([runtimeTarget], listedCostume.targetId)).toEqual({
-            costumeIndex: 0,
-            target: runtimeTarget
-        });
+    test('finds the original role after the VM regenerates target ids', () => {
+        const target = {id: 'new', isOriginal: true, sprite: {planetRoleId: 'sprite:星球猫'}};
+        expect(findVmTarget([{...target, isOriginal: false}, target], 'sprite:星球猫')).toBe(target);
     });
 });

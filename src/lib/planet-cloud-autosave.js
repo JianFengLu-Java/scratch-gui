@@ -72,16 +72,17 @@ const uploadPlanetFile = async (session, file, purpose, contentSha256, label) =>
 export const uploadPlanetProjectFile = (session, file, contentSha256) =>
     uploadPlanetFile(session, file, 'PROJECT_FILE', contentSha256, '项目文件');
 
-export const uploadPlanetStageCover = async (session, file) => uploadPlanetFile(
-    session,
-    file,
-    'WORK_COVER',
-    await sha256PlanetBlob(file),
-    '舞台封面'
-);
+// The VM exposes immutable storage buffers and replaces the asset when a costume/sound is edited.
+const assetHashes = new WeakMap();
+const assetHash = async bytes => {
+    if (!assetHashes.has(bytes)) assetHashes.set(bytes, await sha256PlanetBlob(new Blob([bytes])));
+    return assetHashes.get(bytes);
+};
 
 export const rememberPlanetCloudState = (projectId, state) => {
     cloudStates.set(String(projectId), {
+        assets: state.assets || null,
+        stageCoverSha256: state.stageCoverSha256 || null,
         baseVersionId: state.baseVersionId || null,
         contentSha256: state.contentSha256 || null,
         revision: Number(state.revision) || 0
@@ -104,24 +105,55 @@ export const openPlanetWriteSession = (session, projectId) => authorizedRequest(
     });
 
 export const savePlanetCloudAutosave = async ({
-    contentSha256,
-    editorSessionToken,
-    file,
+    files,
+    getEditorSessionToken,
     projectId,
-    stageCoverFile
+    captureCover
 }) => {
-    const session = await refreshPlanetSession();
     const before = planetCloudState(projectId);
-    const objectId = await uploadPlanetProjectFile(session, file, contentSha256);
-    let stageCoverObjectId = null;
+    const knownAssets = new Map((before.assets || []).map(asset => [asset.fileName, asset]));
+    const names = Object.keys(files).filter(name => name !== 'project.json');
+    const hashes = new Map();
+    for (const name of names) hashes.set(name, await assetHash(files[name]));
+    const sameAsset = name => knownAssets.has(name) && knownAssets.get(name).sha256 === hashes.get(name);
+    const json = new File([files['project.json']], 'project.json', {type: 'application/json'});
+    const contentSha256 = await sha256PlanetBlob(json);
+    if (before.assets && before.contentSha256 === contentSha256 && names.length === knownAssets.size &&
+        names.every(sameAsset)) return before;
+
+    const cover = await captureCover();
+    const coverHash = await sha256PlanetBlob(cover);
+    const session = await refreshPlanetSession();
+    const uploaded = [];
+    const assetObjectIds = [];
+    let objectId;
+    let committing = false;
     try {
-        stageCoverObjectId = await uploadPlanetStageCover(session, stageCoverFile);
+        for (const name of names) {
+            let id = sameAsset(name) && knownAssets.get(name).objectId;
+            if (!id) {
+                const asset = new File([files[name]], name, {type: 'application/octet-stream'});
+                id = await uploadPlanetFile(session, asset, 'DRAFT_ASSET', hashes.get(name), '项目素材');
+                uploaded.push(id);
+            }
+            assetObjectIds.push(id);
+        }
+        objectId = await uploadPlanetFile(session, json, 'DRAFT_JSON', contentSha256, '项目描述');
+        uploaded.push(objectId);
+        let stageCoverObjectId = null;
+        if (coverHash !== before.stageCoverSha256) {
+            stageCoverObjectId = await uploadPlanetFile(session, cover, 'WORK_COVER', coverHash, '舞台封面');
+            uploaded.push(stageCoverObjectId);
+        }
+        const editorSessionToken = await getEditorSessionToken();
+        committing = true;
         const saved = await authorizedRequest(session,
             `/projects/${encodeURIComponent(projectId)}/autosave`, {
                 method: 'PUT',
                 headers: {'X-Editor-Session-Token': editorSessionToken},
                 body: JSON.stringify({
                     fileObjectId: objectId,
+                    assetObjectIds,
                     stageCoverObjectId,
                     baseVersionId: before.baseVersionId,
                     contentSha256,
@@ -135,26 +167,31 @@ export const savePlanetCloudAutosave = async ({
         if (saved.replacedStageCoverObjectId) {
             abortPlanetUpload(session, saved.replacedStageCoverObjectId).catch(() => {});
         }
+        const retained = new Set(assetObjectIds);
+        for (const previous of knownAssets.values()) {
+            if (!retained.has(previous.objectId)) abortPlanetUpload(session, previous.objectId).catch(() => {});
+        }
         return saved;
     } catch (error) {
-        if (error.status === 409) {
+        if (committing && (!error.status || error.status >= 500 || error.status === 409)) {
             const remote = await fetchPlanetAutosave(session, projectId).catch(() => null);
             if (remote && remote.fileObjectId === String(objectId) &&
-                remote.stageCoverObjectId === String(stageCoverObjectId) &&
                 remote.contentSha256 === contentSha256) {
                 rememberPlanetCloudState(projectId, remote);
                 return remote;
             }
-            error.autosaveConflict = true;
+            if (error.status === 409) error.autosaveConflict = true;
         }
-        if (stageCoverObjectId) {
-            await abortPlanetUpload(session, stageCoverObjectId).catch(() => {});
-        }
-        await abortPlanetUpload(session, objectId).catch(() => {});
+        await Promise.all(uploaded.map(id => abortPlanetUpload(session, id).catch(() => {})));
         throw error;
     }
 };
 
+let lastSaveStatus;
+export const getPlanetAutosaveStatus = () => (lastSaveStatus && lastSaveStatus.path === window.location.pathname ?
+    lastSaveStatus.detail : null);
+
 export const emitPlanetAutosaveStatus = detail => {
+    lastSaveStatus = {path: window.location.pathname, detail};
     window.dispatchEvent(new CustomEvent(PLANET_AUTOSAVE_STATUS_EVENT, {detail}));
 };

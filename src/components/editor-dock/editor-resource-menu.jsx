@@ -1,12 +1,26 @@
 /* eslint-disable react/jsx-no-bind */
-import {DicesIcon, PaintbrushIcon, SearchIcon, UploadIcon} from 'lucide-react';
+import {DicesIcon, MicIcon, PaintbrushIcon, SearchIcon, UploadIcon} from 'lucide-react';
 import PropTypes from 'prop-types';
 import React from 'react';
 
-import Modal from '../modal/modal.jsx';
+import DockPanelHeading from './dock-panel-heading.jsx';
+import panelStyles from './dock-panel.css';
 import styles from './editor-dock.css';
 
+export const resourceLabels = {costume: '造型', sprite: '角色', backdrop: '背景', sound: '声音'};
 const menus = {
+    sound: [
+        {command: 'sound-library', icon: SearchIcon, label: '从素材库选择'},
+        {command: 'sound-record', icon: MicIcon, label: '录制声音'},
+        {command: 'sound-surprise', icon: DicesIcon, label: '随机声音'},
+        {command: 'sound-upload', icon: UploadIcon, label: '上传声音'}
+    ],
+    costume: [
+        {command: 'costume-library', icon: SearchIcon, label: '从素材库选择'},
+        {command: 'costume-paint', icon: PaintbrushIcon, label: '绘制造型'},
+        {command: 'costume-surprise', icon: DicesIcon, label: '随机造型'},
+        {command: 'costume-upload', icon: UploadIcon, label: '上传造型'}
+    ],
     sprite: [
         {command: 'sprite-library', icon: SearchIcon, label: '从素材库选择'},
         {command: 'sprite-paint', icon: PaintbrushIcon, label: '绘制角色'},
@@ -21,15 +35,14 @@ const menus = {
     ]
 };
 
-const EditorResourceMenu = ({isRtl, kind, mobileLayout, onClose, onSelect}) => {
-    const title = kind === 'sprite' ? '添加角色' : '添加背景';
+const EditorResourceMenu = ({kind, onSelect}) => {
+    const title = `添加${resourceLabels[kind]}`;
     const actions = menus[kind].map(item => {
         const Icon = item.icon;
         return (
             <button
                 className={styles.resourceMenuItem}
                 key={item.command}
-                role={mobileLayout ? null : 'menuitem'}
                 type="button"
                 onClick={() => onSelect(item.command)}
             >
@@ -39,46 +52,22 @@ const EditorResourceMenu = ({isRtl, kind, mobileLayout, onClose, onSelect}) => {
         );
     });
 
-    if (mobileLayout) {
-        return (
-            <Modal
-                className={styles.resourceDialog}
-                contentLabel={title}
-                isRtl={isRtl}
-                overlayClassName={styles.resourceDialogOverlay}
-                onRequestClose={onClose}
-            >
-                <div className={styles.resourceDialogActions}>{actions}</div>
-                <div className={styles.resourceDialogFooter}>
-                    <button
-                        className={styles.resourceCancel}
-                        type="button"
-                        onClick={onClose}
-                    >
-                        {'取消'}
-                    </button>
-                </div>
-            </Modal>
-        );
-    }
-
     return (
         <div
             aria-label={title}
             className={styles.resourceMenu}
-            role="menu"
+            role="group"
         >
-            <div className={styles.resourceMenuLabel}>{title}</div>
-            {actions}
+            <header className={panelStyles.header}>
+                <DockPanelHeading illustration={kind}>{title}</DockPanelHeading>
+            </header>
+            <div className={styles.resourceMenuActions}>{actions}</div>
         </div>
     );
 };
 
 EditorResourceMenu.propTypes = {
-    isRtl: PropTypes.bool,
-    kind: PropTypes.oneOf(['sprite', 'backdrop']).isRequired,
-    mobileLayout: PropTypes.bool,
-    onClose: PropTypes.func.isRequired,
+    kind: PropTypes.oneOf(['costume', 'sprite', 'backdrop', 'sound']).isRequired,
     onSelect: PropTypes.func.isRequired
 };
 

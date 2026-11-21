@@ -1,15 +1,13 @@
 import BlockType from 'scratch-vm/src/extension-support/block-type';
 import ArgumentType from 'scratch-vm/src/extension-support/argument-type';
+import achievementIcon from './libraries/extensions/achievement/trophy.png';
+import createAchievementMessageId from './planet-achievement-message-id';
+import {ACHIEVEMENT_EXTENSION_ID} from './planet-project-platform';
 import {readPlanetEnvelope, refreshPlanetSession} from './planet-session';
 
-export const ACHIEVEMENT_EXTENSION_ID = 'planetachievement';
+export {ACHIEVEMENT_EXTENSION_ID};
 export const ACHIEVEMENT_NOTICE = 'PLANET_ACHIEVEMENT_NOTICE';
-export const achievementIcon = `data:image/svg+xml,${encodeURIComponent(
-    '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 80 80"><rect width="80" height="80" rx="16" fill="#3676c8"/>' +
-    '<g fill="none" stroke="white" stroke-width="4" stroke-linecap="round" stroke-linejoin="round">' +
-    '<path d="M27 18h26v17a13 13 0 0 1-26 0zM27 22H18v7a13 13 0 0 0 13 13M53 22h9v7a13 13 0 0 1-13 13' +
-    'M40 48v13M28 63h24"/></g></svg>'
-)}`;
+export {achievementIcon};
 
 const installed = new WeakMap();
 const projectId = () => {
@@ -44,7 +42,7 @@ const createPlayerBridge = onReset => {
         else request.resolve(event.data.result);
     });
     return (action, achievementId) => new Promise((resolve, reject) => {
-        const requestId = crypto.randomUUID();
+        const requestId = createAchievementMessageId();
         const timer = setTimeout(() => {
             pending.delete(requestId);
             reject(new Error('成就服务暂时没有响应，请稍后重试'));

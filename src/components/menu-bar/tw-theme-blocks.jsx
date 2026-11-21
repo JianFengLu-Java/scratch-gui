@@ -7,7 +7,7 @@ import {CheckIcon, ChevronRightIcon, ExternalLinkIcon} from 'lucide-react';
 
 import {MenuItem, Submenu} from '../menu/menu.jsx';
 import {BLOCKS_CUSTOM, BLOCKS_DARK, BLOCKS_HIGH_CONTRAST, BLOCKS_THREE, Theme} from '../../lib/themes/index.js';
-import {openBlocksThemeMenu, blocksThemeMenuOpen, closeSettingsMenu} from '../../reducers/menus.js';
+import {openBlocksThemeMenu, blocksThemeMenuOpen, closeEditMenu} from '../../reducers/menus.js';
 import {setTheme} from '../../reducers/theme.js';
 import {persistTheme} from '../../lib/themes/themePersistance.js';
 import styles from './settings-menu.css';
@@ -152,7 +152,7 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = dispatch => ({
     onChangeTheme: theme => {
         dispatch(setTheme(theme));
-        dispatch(closeSettingsMenu());
+        dispatch(closeEditMenu());
         persistTheme(theme);
     },
     onOpenMenu: () => dispatch(openBlocksThemeMenu())

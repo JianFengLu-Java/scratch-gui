@@ -124,6 +124,11 @@
     display: block;
 }
 
+/* Inline editor disclosures open on click or keyboard activation. */
+:global(#planet-editor-menu) .menu-item:not(.expanded) > .submenu {
+    display: none;
+}
+
 /* Fallback styling for webkit browsers that don't support scrollbar-color */
 
 .submenu > .menu::-webkit-scrollbar {

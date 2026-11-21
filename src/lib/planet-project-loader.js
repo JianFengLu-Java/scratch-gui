@@ -1,3 +1,4 @@
+import JSZip from '@turbowarp/jszip';
 import {readPlanetEnvelope, refreshPlanetSession} from './planet-session';
 import {
     fetchPlanetAutosave,
@@ -65,8 +66,20 @@ export const loadPlanetProject = async projectId => {
     const session = await refreshPlanetSession();
     const autosave = await fetchPlanetAutosave(session, projectId);
     if (autosave && autosave.fileObjectId) {
+        let data = await download(session, autosave.fileObjectId);
+        if (Array.isArray(autosave.assets)) {
+            const zip = new JSZip();
+            zip.file('project.json', data);
+            // Limit concurrent requests for projects with large costume libraries.
+            for (let index = 0; index < autosave.assets.length; index += 6) {
+                await Promise.all(autosave.assets.slice(index, index + 6).map(async asset => {
+                    zip.file(asset.fileName, await download(session, asset.objectId));
+                }));
+            }
+            data = await zip.generateAsync({type: 'arraybuffer', compression: 'STORE'});
+        }
         rememberPlanetCloudState(projectId, autosave);
-        return {data: await download(session, autosave.fileObjectId)};
+        return {data};
     }
     const versions = await request(session,
         `/projects/${encodeURIComponent(projectId)}/versions?page=1&pageSize=1`);

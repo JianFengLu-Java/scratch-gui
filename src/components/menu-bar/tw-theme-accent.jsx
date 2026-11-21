@@ -7,7 +7,7 @@ import {CheckIcon, ChevronRightIcon} from 'lucide-react';
 
 import {MenuItem, Submenu} from '../menu/menu.jsx';
 import {ACCENT_BLUE, ACCENT_MAP, ACCENT_PURPLE, ACCENT_RED, ACCENT_RAINBOW, Theme} from '../../lib/themes/index.js';
-import {openAccentMenu, accentMenuOpen, closeSettingsMenu} from '../../reducers/menus.js';
+import {openAccentMenu, accentMenuOpen, closeEditMenu} from '../../reducers/menus.js';
 import {setTheme} from '../../reducers/theme.js';
 import {persistTheme} from '../../lib/themes/themePersistance.js';
 import rainbowIcon from './tw-accent-rainbow.svg';
@@ -140,7 +140,7 @@ const mapStateToProps = state => ({
 const mapDispatchToProps = dispatch => ({
     onChangeTheme: theme => {
         dispatch(setTheme(theme));
-        dispatch(closeSettingsMenu());
+        dispatch(closeEditMenu());
         persistTheme(theme);
     },
     onOpen: () => dispatch(openAccentMenu())

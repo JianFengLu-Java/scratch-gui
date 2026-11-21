@@ -61,6 +61,7 @@ const base = {
     resolve: {
         symlinks: false,
         alias: {
+            './serialization/sb3$': path.resolve(__dirname, 'src/lib/planet-sb3.js'),
             '@shadcn/react/message-scroller$': path.resolve(
                 __dirname,
                 'node_modules/@shadcn/react/dist/message-scroller/index.js'

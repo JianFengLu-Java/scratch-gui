@@ -1,0 +1,20 @@
+@import "../../css/z-index.css";
+.root { position: fixed; inset: 0; z-index: $z-index-context-menu; color: var(--tw-dialog-foreground); font: 400 13px/1.6 system-ui, sans-serif; }
+.spotlight { position: fixed; box-sizing: border-box; border: 2px solid var(--tw-dialog-background); border-radius: 14px; box-shadow: 0 0 0 100vmax rgb(0 0 0 / .58); pointer-events: none; }
+.card { position: fixed; box-sizing: border-box; padding: 16px; border: 1px solid var(--tw-dialog-border); border-radius: 14px; background: var(--tw-dialog-background); box-shadow: 0 8px 32px var(--tw-dialog-shadow); }
+.card:not([style]) { top: 50%; left: 50%; width: min(352px, calc(100vw - 24px)); transform: translate(-50%, -50%); }
+.header, .footer, .footer > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.progress { color: var(--tw-dialog-muted-foreground); font-size: 12px; }
+.title { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+.title h2 { margin: 0; font-size: 17px; font-weight: 600; line-height: 1.5; }
+.card p { margin: 10px 0; }
+.card .instruction { color: var(--tw-dialog-muted-foreground); }
+.footer { margin-top: 16px; }
+.close, .text-button, .next { display: inline-flex; align-items: center; justify-content: center; flex: none; min-height: 36px; padding: 6px 10px; border: 0; border-radius: 7px; font: inherit; cursor: pointer; }
+.close, .text-button { background: transparent; color: var(--tw-dialog-muted-foreground); }
+.close { width: 32px; padding: 0; }
+.text-button:disabled { opacity: .4; cursor: default; }
+.next { background: var(--tw-dialog-primary); color: var(--tw-dialog-primary-foreground); }
+.close:focus-visible, .text-button:focus-visible, .next:focus-visible { outline: 2px solid var(--tw-dialog-ring); outline-offset: 2px; }
+@media (pointer: coarse) { .close, .text-button, .next { min-height: 44px; } }
+@media (max-height: 420px) { .card { padding: 12px; max-height: calc(100dvh - 24px); overflow: auto; } .title { margin-top: 2px; } .card p { margin: 6px 0; } .footer { margin-top: 8px; } }

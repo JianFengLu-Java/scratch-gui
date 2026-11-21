@@ -76,9 +76,63 @@ describe('planet AI tools', () => {
         expect(xml).toContain('<field name="TEXT">你好</field>');
     });
 
+    test.each([
+        [{type: 'point_direction', degrees: 90}, 'motion_pointindirection'],
+        [{type: 'glide_to_xy', x: 10, y: 20, seconds: 1}, 'motion_glidesecstoxy'],
+        [{type: 'next_costume'}, 'looks_nextcostume'],
+        [{type: 'set_size', value: 50}, 'looks_setsizeto'],
+        [{type: 'change_size', value: -5}, 'looks_changesizeby']
+    ])('compiles sprite animation %o and rejects it on stage', (step, opcode) => {
+        const args = {...toolCall.arguments, script: {...toolCall.arguments.script, steps: [step]}};
+        expect(compileAssistantToolXml(args)).toContain(`type="${opcode}"`);
+        expect(() => compileAssistantToolXml(args, true)).toThrow();
+    });
+
     test('rejects motion blocks on the stage', () => {
         expect(() => compileAssistantToolXml(toolCall.arguments, true))
             .toThrow('舞台不能使用运动积木');
+    });
+
+    test('creates a global variable on the stage and binds nested operations on the sprite to its ID', () => {
+        const editorVm = vm();
+        const target = editorVm.editingTarget;
+        const stage = {variables: {}, createVariable (id, name) { this.variables[id] = {id, name}; }};
+        editorVm.runtime.getTargetForStage = () => stage;
+        target.lookupVariableByNameAndType = name => Object.values(stage.variables).find(v => v.name === name);
+        const created = [];
+        target.blocks.createBlock = block => created.push(block);
+        editorVm.emitWorkspaceUpdate = jest.fn();
+        editorVm.emitTargetsUpdate = jest.fn();
+        editorVm.emit = jest.fn();
+        window.ScratchBlocks = {Xml: {textToDom: xml => ({
+            firstElementChild: {outerHTML: xml.slice(xml.indexOf('>') + 1, -6)}
+        })}};
+        const call = {name: 'variables.create', arguments: {targetId: target.id, name: '能量', scope: 'global',
+            initialValue: 2, script: {event: {type: 'green_flag'}, steps: [
+                {type: 'repeat', times: 3, steps: [{type: 'change_variable', variable: '能量', value: 2}]},
+                {type: 'if_variable', variable: '能量', operator: 'gt', value: 7, steps: [{type: 'move_steps', steps: 10}]}
+            ]}}};
+        const phase = jest.fn();
+        const result = executeAssistantTool(editorVm, call, phase);
+        expect(stage.variables[result.variableId].value).toBe(2);
+        expect(editorVm.emit).toHaveBeenCalledWith('PLANET_ASSISTANT_VARIABLE_CREATED', result.variableId);
+        expect(target.variables[result.variableId]).toBeUndefined();
+        expect(created.filter(b => b.fields.VARIABLE).map(b => b.fields.VARIABLE.id)).toEqual([
+            result.variableId, result.variableId
+        ]);
+        expect(created.map(b => b.opcode)).toEqual(expect.arrayContaining([
+            'event_whenflagclicked', 'control_repeat', 'data_changevariableby', 'control_if',
+            'operator_gt', 'data_variable', 'motion_movesteps'
+        ]));
+        expect(phase.mock.calls).toEqual([['script'], ['apply']]);
+        expect(() => executeAssistantTool(editorVm, call)).toThrow('同名变量');
+        const count = created.length;
+        const invalid = {...call, arguments: {...call.arguments, name: '新变量', script: {
+            event: {type: 'green_flag'}, steps: [{type: 'set_variable', variable: '不存在', value: 1}]
+        }}};
+        expect(() => executeAssistantTool(editorVm, invalid)).toThrow('不存在');
+        expect(Object.keys(stage.variables)).toEqual([result.variableId]);
+        expect(created).toHaveLength(count);
     });
 
     test('executes a confirmed script through ScratchBlocks XML', () => {
@@ -100,7 +154,7 @@ describe('planet AI tools', () => {
         expect(workspace.resizeContents).toHaveBeenCalled();
     });
 
-    test('builds scoped context and exposes only floating-window controls', () => {
+    test('builds scoped context and exposes the global block reader', () => {
         const editorVm = vm();
         expect(buildAssistantEditorContext(editorVm)).toMatchObject({
             version: 2,
@@ -115,8 +169,8 @@ describe('planet AI tools', () => {
                 sounds: ['喵']
             }],
             capabilityBoundary: {
-                tools: ['blocks.create_script'],
-                writeScope: 'ADD_SCRIPT_TO_SELECTED_TARGET_ONLY',
+                tools: ['blocks.create_script', 'sprites.create', 'assets.add_costume', 'sprites.import_library', 'variables.create', 'workspace.inspect', 'network.read_url'],
+                writeScope: 'APPEND_TO_SELECTED_TARGET_OR_ADD_GLOBAL_VARIABLE',
                 requiresConfirmation: true
             }
         });
@@ -128,11 +182,19 @@ describe('planet AI tools', () => {
         });
 
         expect(Object.keys(window.PlanetAiAssistant).sort()).toEqual([
-            'close', 'newConversation', 'open', 'toggle', 'version'
+            'close', 'newConversation', 'open', 'readBlockData', 'toggle', 'version'
         ]);
         expect(Object.isFrozen(window.PlanetAiAssistant)).toBe(true);
         uninstall();
         expect(window.PlanetAiAssistant).toBeUndefined();
+    });
+
+    test('reads unreferenced built-in block definitions without a flyout or loading an extension', () => {
+        const editorVm = vm();
+        const result = executeAssistantTool(editorVm, {name: 'workspace.inspect',
+            arguments: {targetId: 'sprite-1', part: 'extensionBlocks', query: 'pen_setPenColorToColor'}});
+        expect(result.rows).toEqual([expect.objectContaining({extensionId: 'pen', opcode: 'pen_setPenColorToColor',
+            arguments: {COLOR: {type: 'COLOR'}}})]);
     });
 
     test('captures live block relationships for workspace-aware advice', () => {
@@ -149,8 +211,11 @@ describe('planet AI tools', () => {
                 id: 'say',
                 opcode: 'looks_say',
                 fields: {},
-                inputs: {MESSAGE: {block: 'message', shadow: 'message'}},
+                inputs: {MESSAGE: {block: 'message', shadow: 'default-text'}},
                 next: null
+            },
+            'default-text': {
+                id: 'default-text', opcode: 'text', fields: {TEXT: {value: '默认值'}}
             },
             message: {
                 id: 'message',
@@ -173,8 +238,9 @@ describe('planet AI tools', () => {
             expect.objectContaining({id: 'event', next: 'say'}),
             expect.objectContaining({
                 id: 'say',
-                inputs: {MESSAGE: {block: 'message', shadow: 'message'}}
+                inputs: {MESSAGE: {block: 'message', shadow: 'default-text'}}
             }),
+            expect.objectContaining({id: 'default-text', fields: {TEXT: {value: '默认值', id: null}}}),
             expect.objectContaining({
                 id: 'message',
                 fields: {TEXT: {value: '你好', id: null}}
@@ -220,8 +286,9 @@ describe('planet AI tools', () => {
         const context = buildAssistantEditorContext(editorVm);
         const bytes = new TextEncoder().encode(JSON.stringify(context)).length;
 
-        expect(bytes).toBeLessThan(65536);
-        expect(context.targets).toHaveLength(40);
+        expect(bytes).toBeLessThan(192 * 1024);
+        expect(context.targets).toHaveLength(45);
+        expect(bytes).toBeGreaterThan(64 * 1024);
         expect(context.summary.truncated).toBe(true);
     });
 });

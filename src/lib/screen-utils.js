@@ -45,7 +45,7 @@ const resolveStageSize = (stageSizeMode, isUnconstrained) => {
  * @param {STAGE_DISPLAY_SIZES} stageSize - the current fully-resolved stage size.
  * @param {{width: number, height: number}} customStageSize Custom stage size
  * @param {boolean} isFullScreen - true if full-screen mode is enabled.
- * @param {{width: number, height: number}} availableSize - available mobile preview cell, including controls.
+ * @param {{width: number, height: number}} availableSize - mobile preview cell or desktop canvas bounds.
  * @return {StageDimensions} - an object describing the dimensions of the stage.
  */
 const getStageDimensions = (stageSize, customStageSize, isFullScreen, availableSize) => {
@@ -75,6 +75,11 @@ const getStageDimensions = (stageSize, customStageSize, isFullScreen, availableS
         stageDimensions.scale = stageDimensions.width / stageDimensions.widthDefault;
     } else if (stageSize === STAGE_DISPLAY_SIZES.mobile) {
         Object.assign(stageDimensions, fitMobileStage(customStageSize, availableSize));
+    } else if (availableSize) {
+        stageDimensions.scale = Math.min(availableSize.width / customStageSize.width,
+            availableSize.height / customStageSize.height);
+        stageDimensions.width = customStageSize.width * stageDimensions.scale;
+        stageDimensions.height = customStageSize.height * stageDimensions.scale;
     } else {
         const metadata = STAGE_DISPLAY_SCALE_METADATA[stageSize];
         if (metadata.width) {
@@ -99,10 +104,12 @@ const getStageDimensions = (stageSize, customStageSize, isFullScreen, availableS
 
 /**
  * @param {STAGE_DISPLAY_SIZES} stageSize - the current fully-resolved stage size.
+ * @param {{width: number}} availableSize - explicit desktop pane width, if resized.
  * @returns {number} Minimum width to display the stage area of the screen at. May be wider than the stage's actual size
  */
-const getMinWidth = stageSize => {
+const getMinWidth = (stageSize, availableSize) => {
     if (stageSize === STAGE_DISPLAY_SIZES.mobile) return 0;
+    if (availableSize) return availableSize.width;
     const metadata = STAGE_DISPLAY_SCALE_METADATA[stageSize];
     if (metadata.width) {
         return metadata.width;

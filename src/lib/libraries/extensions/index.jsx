@@ -53,18 +53,48 @@ import twIcon from './tw/tw.svg';
 import customExtensionIcon from './custom/custom.svg';
 import returnIcon from './custom/return.svg';
 import galleryIcon from './gallery/gallery.svg';
-import {APP_NAME} from '../../brand';
+import planetIcon from '../../../assets/brand/planet-mark.svg';
+import {ACHIEVEMENT_EXTENSION_ID, ROOMS_EXTENSION_ID, planetPlatform} from '../../planet-project-platform';
 import {achievementIcon} from '../../planet-achievement-extension';
+
+const achievementCover =
+    'https://cdn.letcu.com/frontend-static/v1/web/47e96d7744314568109fa671f70d261f2693416e83dcd6cc4e3e0b0b29252f42/achievement-icons/trophy.webp';
+
+const planetExtension = {
+    tags: ['planet'],
+    featured: true,
+    incompatibleWithScratch: true,
+    compatibilityNotice: (
+        <span>
+            {'原版 Scratch 不支持此第三方积木。使用它的项目创建于 '}
+            <a
+                href={planetPlatform.url}
+                target="_blank"
+                rel="noreferrer"
+            >{planetPlatform.url}</a>
+            {'，请在该站打开。'}
+        </span>
+    )
+};
+
+const turboWarpBrand = {APP_NAME: 'TurboWarp'};
 
 export default [
     {
+        ...planetExtension,
+        name: '多人联机',
+        extensionId: ROOMS_EXTENSION_ID,
+        iconURL: planetIcon,
+        insetIconURL: planetIcon,
+        description: '创建房间，邀请好友凭房间号加入，用消息同步游戏。'
+    },
+    {
+        ...planetExtension,
         name: '游戏成就',
-        extensionId: 'planetachievement',
-        iconURL: achievementIcon,
+        extensionId: ACHIEVEMENT_EXTENSION_ID,
+        iconURL: typeof navigator !== 'undefined' && navigator.onLine === false ? achievementIcon : achievementCover,
         insetIconURL: achievementIcon,
-        description: '创建游戏徽章，在通关、发现彩蛋等事件发生时获得成就。',
-        tags: ['scratch'],
-        featured: true
+        description: '创建游戏徽章，在通关、发现彩蛋等事件发生时获得成就。'
     },
     {
         name: (
@@ -398,9 +428,7 @@ export default [
                 defaultMessage="{APP_NAME} Blocks"
                 description="Name of the strange 'TurboWarp Blocks' extension"
                 id="tw.twExtension.name"
-                values={{
-                    APP_NAME
-                }}
+                values={turboWarpBrand}
             />
         ),
         extensionId: 'tw',
@@ -445,9 +473,7 @@ export const galleryLoading = {
             defaultMessage="{APP_NAME} Extension Gallery"
             description="Name of extensions.turbowarp.org in extension library"
             id="tw.extensionGallery.name"
-            values={{
-                APP_NAME
-            }}
+            values={turboWarpBrand}
         />
     ),
     href: 'https://extensions.turbowarp.org/',
@@ -471,9 +497,7 @@ export const galleryMore = {
             defaultMessage="{APP_NAME} Extension Gallery"
             description="Name of extensions.turbowarp.org in extension library"
             id="tw.extensionGallery.name"
-            values={{
-                APP_NAME
-            }}
+            values={turboWarpBrand}
         />
     ),
     href: 'https://extensions.turbowarp.org/',
@@ -497,9 +521,7 @@ export const galleryError = {
             defaultMessage="{APP_NAME} Extension Gallery"
             description="Name of extensions.turbowarp.org in extension library"
             id="tw.extensionGallery.name"
-            values={{
-                APP_NAME
-            }}
+            values={turboWarpBrand}
         />
     ),
     href: 'https://extensions.turbowarp.org/',

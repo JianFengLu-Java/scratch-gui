@@ -38,7 +38,7 @@ const StageComponent = props => {
     } = props;
 
     const stageDimensions = getStageDimensions(stageSize, customStageSize, isFullScreen, availableSize);
-    const minWidth = getMinWidth(stageSize);
+    const minWidth = getMinWidth(stageSize, availableSize);
     const transformStyle = stageDimensions.width < minWidth && !isFullScreen ? {
         transform: `translateX(${(minWidth - stageDimensions.width) / (isRtl ? -2 : 2)}px)`
     } : {};

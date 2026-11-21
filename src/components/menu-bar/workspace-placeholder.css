@@ -1,7 +1,5 @@
 @import "../../css/colors.css";
 
-.trigger { display: flex; align-items: center; gap: .4rem; height: 2rem; border: 0; border-radius: .35rem; background: transparent; color: inherit; cursor: pointer; font: inherit; font-weight: bold; padding: 0 .65rem; }
-.trigger:hover, .trigger[aria-expanded="true"] { background: $ui-black-transparent; }
 .window { position: fixed; z-index: 600; display: flex; flex-direction: column; width: 480px; height: 560px; min-width: min(320px, calc(100vw - 16px)); min-height: 260px; max-width: calc(100vw - 16px); max-height: calc(100vh - 60px); resize: both; overflow: hidden; border: 1px solid $ui-black-transparent; border-radius: .75rem; background: $ui-white; color: $text-primary; box-shadow: 0 12px 40px $ui-black-transparent; font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; }
 .header { display: flex; flex-shrink: 0; height: 44px; align-items: center; border-bottom: 1px solid $ui-black-transparent; background: $ui-secondary; }
 .drag-handle { display: flex; flex: 1; min-width: 0; height: 100%; align-items: center; gap: 8px; padding: 0 12px; border: 0; background: transparent; color: inherit; cursor: grab; touch-action: none; font: inherit; font-size: 13px; font-weight: bold; }
@@ -9,18 +7,5 @@
 .drag-handle span { margin-left: auto; font-size: 11px; font-weight: normal; opacity: .65; }
 .close { display: grid; place-items: center; height: 32px; width: 32px; margin-right: 6px; border: 0; border-radius: 6px; background: transparent; color: inherit; cursor: pointer; }
 .close:hover { background: $ui-black-transparent; }
-.trigger:focus-visible, .header button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+.header button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .body { flex: 1; min-height: 0; width: 100%; border: 0; background: $ui-white; }
-
-@media (max-width: 1023px) {
-    .trigger {
-        justify-content: center;
-        width: 24px;
-        height: 26px;
-        padding: 0;
-    }
-
-    .trigger > span {
-        display: none;
-    }
-}

@@ -12,10 +12,6 @@
     background: var(--tw-dialog-background);
 }
 
-.header > :first-child {
-    display: none;
-}
-
 .header h2 {
     grid-column: 1;
     justify-content: flex-start;

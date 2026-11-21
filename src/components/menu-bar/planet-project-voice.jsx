@@ -6,11 +6,12 @@ import {
     PauseIcon,
     PhoneOffIcon,
     PlayIcon,
-    RadioIcon
+    UsersIcon
 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import React from 'react';
 
+import {PlanetChatAuthor} from './planet-chat-runtime.jsx';
 import PlanetUserAvatar from '../editor-dock/planet-user-avatar.jsx';
 import {
     getPlanetCollaborationVoiceState,
@@ -299,8 +300,8 @@ export class PlanetProjectVoiceControls extends React.Component {
             >
                 <div className={styles.voiceRoomHeader}>
                     <span className={styles.voiceRoomTitle}>
-                        <RadioIcon aria-hidden="true" />
-                        <strong>{'项目语音房'}</strong>
+                        <UsersIcon aria-hidden="true" />
+                        <strong>{'房间成员'}</strong>
                         <small>{`${this.state.participants.length}/${this.state.participantLimit} 人`}</small>
                     </span>
                     {this.state.joined ? (
@@ -350,7 +351,7 @@ export class PlanetProjectVoiceControls extends React.Component {
                                     member={participant}
                                     style={{backgroundColor: participant.color || '#0ea5e9'}}
                                 />
-                                <b>{participant.nickname || '协作者'}</b>
+                                <PlanetChatAuthor person={participant} />
                                 {participant.host && <small>{'房主'}</small>}
                                 {participant.muted && <MicOffIcon aria-label="已静音" />}
                             </span>

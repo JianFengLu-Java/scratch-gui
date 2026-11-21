@@ -1,5 +1,5 @@
 import classNames from 'classnames';
-import {Maximize2Icon, Minimize2Icon} from 'lucide-react';
+import DockIllustration from './dock-illustration.jsx';
 import PropTypes from 'prop-types';
 import React from 'react';
 import FullscreenAPI from '../../lib/tw-fullscreen-api';
@@ -43,19 +43,19 @@ const EditorFullscreenButton = ({className, labelClassName, onComplete}) => {
         }
     }, [onComplete]);
     const label = active ? '退出全屏' : '全屏编辑';
-    const Icon = active ? Minimize2Icon : Maximize2Icon;
     return (
         <React.Fragment>
             <button
                 aria-label={label}
                 aria-pressed={active}
                 className={classNames(styles.button, className)}
+                data-dock-tool="fullscreen"
                 disabled={pending}
                 title={label}
                 type="button"
                 onClick={handleClick}
             >
-                <Icon aria-hidden="true" />
+                <DockIllustration name={active ? 'exit-fullscreen' : 'fullscreen'} />
                 <span className={labelClassName}>{label}</span>
             </button>
             {message && <div

@@ -4,9 +4,7 @@ import {
     CatIcon,
     ImageIcon,
     LoaderCircleIcon,
-    PaletteIcon,
-    SaveIcon,
-    ShieldCheckIcon
+    SaveIcon
 } from 'lucide-react';
 import PropTypes from 'prop-types';
 import React from 'react';
@@ -32,7 +30,7 @@ import styles from './planet-collaboration-permissions.css';
 import DockPanel from './dock-panel.jsx';
 import PlanetUserAvatar from './planet-user-avatar.jsx';
 
-const assignmentMap = data => (data.assignments || []).reduce((result, assignment) => ({
+const assignmentMap = rows => (rows || []).reduce((result, assignment) => ({
     ...result,
     [assignment.targetId]: assignment.userIds || []
 }), {});
@@ -48,13 +46,17 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
     const [data, setData] = React.useState(null);
     const [mode, setMode] = React.useState('FREE');
     const [assignments, setAssignments] = React.useState({});
+    // Legacy ASSIGNED policies contain grants. New policies contain explicit exclusions.
+    const defaultEditable = data && (data.mode === 'FREE' || Array.isArray(data.restrictions));
+    const canEdit = (userId, targetId) => Boolean(defaultEditable) !==
+        (assignments[targetId] || []).includes(userId);
     const [selectedUserId, setSelectedUserId] = React.useState('');
     const available = isPlanetProjectRoute() && collaborationEnabled() && projectId && String(projectId) !== '0';
 
     const applyData = React.useCallback(next => {
         setData(next);
         setMode(next.mode || 'FREE');
-        setAssignments(assignmentMap(next));
+        setAssignments(assignmentMap(next.restrictions || next.assignments));
         setSelectedUserId(previous => {
             const members = next.members || [];
             const viewerUserId = String(next.viewerUserId || '');
@@ -108,7 +110,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
             const current = previous[targetId] || [];
             return {
                 ...previous,
-                [targetId]: enabled ? [...new Set([...current, userId])] :
+                [targetId]: enabled !== Boolean(defaultEditable) ? [...new Set([...current, userId])] :
                     current.filter(value => value !== userId)
             };
         });
@@ -118,14 +120,14 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
         setSaving(true);
         setError('');
         try {
-            const payload = {
-                mode,
-                assignments: mode === 'ASSIGNED' ? targets.map(target => ({
-                    targetId: target.targetId,
-                    targetName: target.targetName,
-                    userIds: assignments[target.targetId] || []
-                })).filter(target => target.userIds.length) : []
-            };
+            const editors = data.members.filter(member => member.role !== 'OWNER').map(member => String(member.id));
+            const rules = allowed => mode === 'ASSIGNED' ? targets.map(target => ({
+                targetId: target.targetId,
+                targetName: target.targetName,
+                userIds: editors.filter(id => canEdit(id, target.targetId) === allowed)
+            })).filter(target => target.userIds.length) : [];
+            // Old servers consume grants. Current servers use restrictions so future roles start open.
+            const payload = {mode, assignments: 'restrictions' in data ? [] : rules(true), restrictions: rules(false)};
             applyData(await savePlanetCollaborationPermissions(projectId, payload));
         } catch (requestError) {
             setError(requestError.message || '协作权限保存失败');
@@ -142,12 +144,11 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
     const selectedMember = visibleMembers.find(member => String(member.id) === selectedUserId);
     const selectedAssignedCount = selectedMember ? selectedMember.role === 'OWNER' ? targets.length :
         targets.reduce((count, target) => (
-            (assignments[target.targetId] || []).includes(selectedUserId) ? count + 1 : count
+            canEdit(selectedUserId, target.targetId) ? count + 1 : count
         ), 0) : 0;
     const targetGroups = [
         {icon: ImageIcon, kind: 'stage', label: '舞台'},
-        {icon: CatIcon, kind: 'sprite', label: '角色'},
-        {icon: PaletteIcon, kind: 'costume', label: '造型'}
+        {icon: CatIcon, kind: 'sprite', label: '角色'}
     ].map(group => ({
         ...group,
         targets: targets.filter(target => target.kind === group.kind)
@@ -156,9 +157,8 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
     return ReactDOM.createPortal(
         <DockPanel
             className={styles.panel}
-            description="按用户设置"
             dragLabel="拖动协作权限窗口"
-            icon={ShieldCheckIcon}
+            illustration="permissions"
             mobileFullScreen
             onClose={() => setOpen(false)}
             panelId="permissions"
@@ -174,7 +174,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                         <div aria-label="协作权限模式" className={styles.modeSetting}>
                             <span className={styles.modeCopy}>
                                 <strong>{'房主分配'}</strong>
-                                <small>{mode === 'ASSIGNED' ? '按用户设置' : '关闭 · 自由编辑'}</small>
+                                <small>{mode === 'ASSIGNED' ? '按成员分配编辑范围' : '成员可自由编辑空闲内容'}</small>
                             </span>
                             <button
                                 aria-checked={mode === 'ASSIGNED'}
@@ -190,15 +190,10 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                         </div>
                         {data.canManage ? null : (
                             <p className={styles.readOnlyHint}>
-                                {'权限由项目房主配置，你可以查看自己的编辑范围。'}
+                                {'仅房主可修改权限'}
                             </p>
                         )}
-                        {mode === 'FREE' ? (
-                            <div className={styles.freeState}>
-                                <ShieldCheckIcon aria-hidden="true" />
-                                <span><strong>{'自由编辑已开启'}</strong><small>{'成员可编辑空闲内容'}</small></span>
-                            </div>
-                        ) : (
+                        {mode === 'ASSIGNED' && (
                             <div className={styles.permissionLayout}>
                                 <aside className={styles.userPane}>
                                     <header className={styles.paneTitle}>
@@ -208,11 +203,6 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                     <div aria-label="协作用户" className={styles.userList} role="listbox">
                                         {visibleMembers.length ? visibleMembers.map(member => {
                                             const userId = String(member.id);
-                                            const assignedCount = member.role === 'OWNER' ? targets.length :
-                                                targets.reduce((count, target) => (
-                                                    (assignments[target.targetId] || []).includes(userId) ?
-                                                        count + 1 : count
-                                                ), 0);
                                             return (
                                                 <button
                                                     aria-selected={userId === selectedUserId}
@@ -235,11 +225,10 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                                             {member.nickname}
                                                         </strong>
                                                         <small>
-                                                            {member.role === 'OWNER' ? '房主 · 全部权限' :
+                                                            {member.role === 'OWNER' ? '房主' :
                                                                 (member.online ? '在线' : '离线')}
                                                         </small>
                                                     </span>
-                                                    <span className={styles.userCount}>{assignedCount}</span>
                                                 </button>
                                             );
                                         }) : <div className={styles.empty}>{'暂无协作者'}</div>}
@@ -273,8 +262,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                                             <div>
                                                                 {group.targets.map(target => {
                                                                     const checked = selectedMember.role === 'OWNER' ||
-                                                                        (assignments[target.targetId] || [])
-                                                                            .includes(selectedUserId);
+                                                                        canEdit(selectedUserId, target.targetId);
                                                                     return (
                                                                         <div
                                                                             className={styles.targetRow}
@@ -285,10 +273,6 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                                                             </span>
                                                                             <span className={styles.targetCopy}>
                                                                                 <strong>{target.targetName}</strong>
-                                                                                {target.parentName ?
-                                                                                    <small>
-                                                                                        {target.parentName}
-                                                                                    </small> : null}
                                                                             </span>
                                                                             <button
                                                                                 aria-checked={checked}
@@ -345,8 +329,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
 PlanetCollaborationPermissions.propTypes = {
     projectId: PropTypes.oneOfType([PropTypes.string, PropTypes.number]),
     targets: PropTypes.arrayOf(PropTypes.shape({
-        kind: PropTypes.oneOf(['stage', 'sprite', 'costume']).isRequired,
-        parentName: PropTypes.string,
+        kind: PropTypes.oneOf(['stage', 'sprite']).isRequired,
         targetId: PropTypes.string.isRequired,
         targetName: PropTypes.string.isRequired
     })).isRequired

@@ -20,6 +20,10 @@ const guiColors = {
     'menu-bar-background': 'var(--tw-topbar-background)',
     'menu-bar-foreground': 'var(--tw-topbar-foreground)',
 
+    'tw-tab-rail': '#212225',
+    'tw-tab-surface': '#393b40',
+    'tw-tab-muted-foreground': '#b6bbc3',
+    'tw-tab-hover': '#2e3035',
     'tw-topbar-background': '#0a0a0a',
     'tw-topbar-foreground': '#fafafa',
     'tw-topbar-muted': '#171717',

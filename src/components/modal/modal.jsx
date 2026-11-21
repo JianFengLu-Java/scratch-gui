@@ -9,6 +9,8 @@ import React from 'react';
 import ReactModal from 'react-modal';
 import {FormattedMessage} from 'react-intl';
 
+import DockPanelHeading from '../editor-dock/dock-panel-heading.jsx';
+import panelStyles from '../editor-dock/dock-panel.css';
 import styles from './modal.css';
 
 const ModalComponent = props => (
@@ -26,9 +28,12 @@ const ModalComponent = props => (
             className={styles.dialog}
             dir={props.isRtl ? 'rtl' : 'ltr'}
         >
-            <div className={classNames(styles.header, props.headerClassName)}>
-                <div className={classNames(styles.headerItem, styles.headerItemHelp)}>
-                    {props.onHelp ? (
+            <div className={classNames(
+                props.illustration ? panelStyles.header : styles.header,
+                props.headerClassName
+            )}>
+                {props.onHelp && (
+                    <div className={classNames(styles.headerItem, styles.headerItemHelp)}>
                         <button
                             className={classNames(styles.headerAction, styles.helpButton)}
                             type="button"
@@ -41,24 +46,23 @@ const ModalComponent = props => (
                                 id="gui.modal.help"
                             />
                         </button>
-                    ) : null}
-                </div>
-                <h2
-                    className={classNames(
-                        styles.headerItem,
-                        styles.headerItemTitle
-                    )}
-                >
-                    {props.headerImage ? (
-                        <img
-                            alt=""
-                            className={styles.headerImage}
-                            src={props.headerImage}
-                            draggable={false}
-                        />
-                    ) : null}
-                    {props.contentLabel}
-                </h2>
+                    </div>
+                )}
+                {props.illustration ? (
+                    <DockPanelHeading illustration={props.illustration}>{props.contentLabel}</DockPanelHeading>
+                ) : (
+                    <h2 className={classNames(styles.headerItem, styles.headerItemTitle)}>
+                        {props.headerImage ? (
+                            <img
+                                alt=""
+                                className={styles.headerImage}
+                                src={props.headerImage}
+                                draggable={false}
+                            />
+                        ) : null}
+                        {props.contentLabel}
+                    </h2>
+                )}
                 <div
                     className={classNames(
                         styles.headerItem,
@@ -104,6 +108,7 @@ ModalComponent.propTypes = {
     ]).isRequired,
     fullScreen: PropTypes.bool,
     headerClassName: PropTypes.string,
+    illustration: PropTypes.string,
     headerImage: PropTypes.string,
     hideClose: PropTypes.bool,
     isRtl: PropTypes.bool,

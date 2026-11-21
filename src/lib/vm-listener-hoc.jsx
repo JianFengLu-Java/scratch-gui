@@ -2,6 +2,7 @@ import bindAll from 'lodash.bindall';
 import PropTypes from 'prop-types';
 import React from 'react';
 import VM from 'scratch-vm';
+import {getVmRoleId} from './planet-collaboration-targets';
 
 import {connect} from 'react-redux';
 
@@ -153,7 +154,12 @@ const vmListenerHOC = function (WrappedComponent) {
         }
         handleTargetsUpdate (data) {
             if (this.props.shouldUpdateTargets) {
-                this.props.onTargetsUpdate(data);
+                const {runtime} = this.props.vm;
+                const roles = new Map(runtime.targets.filter(t => t.isOriginal).map(t => [t.id, getVmRoleId(t)]));
+                this.props.onTargetsUpdate({
+                    editingTarget: data.editingTarget,
+                    targetList: data.targetList.map(t => ({...t, planetRoleId: roles.get(t.id)}))
+                });
             }
         }
         handleKeyDown (e) {
