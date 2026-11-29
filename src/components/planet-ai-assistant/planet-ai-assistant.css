@@ -1,5 +1,7 @@
 .root, .panel, .panel-with-history { color: var(--tw-dialog-foreground); }
 .panel, .panel-with-history {
+    --dock-inset: clamp(.75rem, 3%, 1.125rem);
+    --dock-title: .875rem;
     width: min(40rem, calc(100vw - 1rem));
     height: min(38rem, calc(var(--dock-visible-height, 100dvh) - 8rem));
 }
@@ -10,7 +12,18 @@
 .workspace { flex: 1; min-height: 0; min-width: 0; overflow: hidden; }
 .icon-button, .icon-button-active {
     display: grid; place-items: center; width: var(--dock-control, 2rem); height: var(--dock-control, 2rem);
-    border: 0; border-radius: var(--dock-radius, .625rem); color: inherit; background: transparent; cursor: pointer;
+    border: 0; border-radius: 999px; color: inherit; background: transparent; cursor: pointer;
 }
-.icon-button:hover, .icon-button-active { background: var(--tw-dialog-muted); }
+.icon-button-active { background: var(--tw-dialog-muted); }
 .icon-button svg, .icon-button-active svg { width: 1rem; height: 1rem; }
+.panel header, .panel-with-history header { padding-inline: var(--dock-inset); }
+.panel header button, .panel-with-history header button { border-radius: 999px; }
+.icon-button:focus-visible, .icon-button-active:focus-visible {
+    outline: 2px solid var(--tw-dialog-ring, var(--tw-topbar-ring)); outline-offset: 2px;
+}
+@media (hover: hover) and (pointer: fine) {
+    .icon-button:hover { background: var(--tw-dialog-muted); }
+}
+@media (pointer: coarse) {
+    .icon-button, .icon-button-active { min-width: 2.25rem; min-height: 2.25rem; }
+}

@@ -18,6 +18,7 @@ export const readPlanetEnvelope = async response => {
         const error = new Error(message);
         error.status = response.status;
         error.code = payload && payload.code;
+        error.traceId = payload && payload.traceId;
         throw error;
     }
     return payload.data;

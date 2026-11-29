@@ -38,6 +38,13 @@ describe('planet session', () => {
         })})).rejects.toThrow('请求参数不合法');
     });
 
+    test('preserves an HTTP model failure trace for a safe user-visible diagnostic', async () => {
+        await expect(readPlanetEnvelope({ok: false, status: 403, json: async () => ({
+            code: 'AI_PROVIDER_FORBIDDEN', message: '模型没有访问权限', traceId: 'trace-model-denied'
+        })})).rejects.toMatchObject({message: '模型没有访问权限', status: 403,
+            code: 'AI_PROVIDER_FORBIDDEN', traceId: 'trace-model-denied'});
+    });
+
     test('routes backend avatar paths through the same-origin API proxy', () => {
         expect(resolvePlanetAssetUrl('/api/v1/files/88')).toBe('/backend-api/files/88');
         expect(resolvePlanetAssetUrl('/backend-api/files/88')).toBe('/backend-api/files/88');
