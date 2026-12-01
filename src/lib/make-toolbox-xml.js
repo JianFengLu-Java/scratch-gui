@@ -1,5 +1,6 @@
 import LazyScratchBlocks from './tw-lazy-scratch-blocks';
 import {defaultBlockColors} from './themes';
+import planet3DToolbox from './planet-3d-toolbox';
 
 const categorySeparator = '<sep gap="36"/>';
 
@@ -781,7 +782,7 @@ const makeToolboxXML = function (isInitialSetup, isStage = true, targetId, categ
     backdropName = xmlEscape(backdropName);
     soundName = xmlEscape(soundName);
 
-    categoriesXML = categoriesXML.slice();
+    categoriesXML = categoriesXML.reduce((result, category) => result.concat(planet3DToolbox(category)), []);
     const moveCategory = categoryId => {
         const index = categoriesXML.findIndex(categoryInfo => categoryInfo.id === categoryId);
         if (index >= 0) {

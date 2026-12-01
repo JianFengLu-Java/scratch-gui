@@ -3,11 +3,20 @@ const fs = require('fs');
 const path = require('path');
 const extract = require('../src/lib/planet-ai-extension-metadata');
 const sources = {
+    planet3d: '../src/lib/planet-3d-extension.js',
     planetrooms: '../src/lib/planet-game-rooms.js',
     planetachievement: '../src/lib/planet-achievement-extension.js',
     ...Object.fromEntries(Object.entries({
-        pen: 'pen', music: 'music', microbit: 'microbit', boost: 'boost', wedo2: 'wedo2', ev3: 'ev3',
-        makeymakey: 'makeymakey', gdxfor: 'gdx_for', translate: 'translate', text2speech: 'text2speech',
+        pen: 'pen',
+        music: 'music',
+        microbit: 'microbit',
+        boost: 'boost',
+        wedo2: 'wedo2',
+        ev3: 'ev3',
+        makeymakey: 'makeymakey',
+        gdxfor: 'gdx_for',
+        translate: 'translate',
+        text2speech: 'text2speech',
         videoSensing: 'video_sensing'
     }).map(([id, directory]) => [id, `scratch-vm/src/extensions/scratch3_${directory}`])),
     tw: 'scratch-vm/src/extensions/tw'

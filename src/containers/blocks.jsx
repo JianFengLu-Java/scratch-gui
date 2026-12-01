@@ -15,6 +15,7 @@ import log from '../lib/log.js';
 import Prompt from './prompt.jsx';
 import BlocksComponent from '../components/blocks/blocks.jsx';
 import configureMobileBlocksLayout from '../lib/mobile-blocks-layout';
+import configureDesktopBlocksLayout from '../lib/desktop-blocks-layout';
 import ExtensionLibrary from './extension-library.jsx';
 import extensionData from '../lib/libraries/extensions/index.jsx';
 import CustomProcedures from './custom-procedures.jsx';
@@ -190,6 +191,8 @@ class Blocks extends React.Component {
             );
             this.setPaletteExpanded(this.paletteExpanded);
             this.setPaletteExpanded.setPanel(this.props.mobilePanel);
+        } else {
+            this.disposeDesktopBlocksLayout = configureDesktopBlocksLayout(this.workspace, this.ScratchBlocks);
         }
         this.handleWorkspaceResize = () => {
             if (!this.unmounted && this.blocks && this.blocks.clientWidth > 0 && this.blocks.clientHeight > 0) {
@@ -348,6 +351,7 @@ class Blocks extends React.Component {
         window.removeEventListener('resize', this.handleWorkspaceResize);
         if (this.workspaceResizeObserver) this.workspaceResizeObserver.disconnect();
         if (this.setPaletteExpanded) this.setPaletteExpanded.dispose();
+        if (this.disposeDesktopBlocksLayout) this.disposeDesktopBlocksLayout();
         this.detachVM();
         this.unmounted = true;
         this.workspace.dispose();

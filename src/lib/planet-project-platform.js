@@ -7,3 +7,4 @@ export const planetPlatform = {
 
 export const ACHIEVEMENT_EXTENSION_ID = 'planetachievement';
 export const ROOMS_EXTENSION_ID = 'planetrooms';
+export const PLANET_3D_EXTENSION_ID = 'planet3d';

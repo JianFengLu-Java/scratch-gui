@@ -8,11 +8,11 @@ import library, {galleryLoading, galleryMore, galleryError} from '../../../src/l
 
 const source = {name: '编程宇宙', url: 'https://www.letcu.com'};
 
-test('keeps the two site extensions and the TurboWarp gallery in their own categories', () => {
+test('keeps the site extensions and the TurboWarp gallery in their own categories', () => {
     expect(extensionTags).toContainEqual({tag: 'tw', intlLabel: 'TurboWarp'});
     expect(extensionTags).toContainEqual({tag: 'planet', intlLabel: '编程宇宙官方'});
     const official = library.filter(item => item.tags.includes('planet'));
-    expect(official.map(item => item.extensionId).sort()).toEqual(['planetachievement', 'planetrooms']);
+    expect(official.map(item => item.extensionId).sort()).toEqual(['planet3d', 'planetachievement', 'planetrooms']);
     for (const item of official) {
         expect(item.tags).toEqual(['planet']);
         expect(item.incompatibleWithScratch).toBe(true);
@@ -39,7 +39,8 @@ describe('SB3 project source', () => {
     });
     afterEach(() => vm.quit());
 
-    test.each(['planetrooms_status', 'planetachievement_has'])('%s identifies its source to upstream only',
+    test.each(['planetrooms_status', 'planetachievement_has', 'planet3d_createObject'])(
+        '%s identifies its source to upstream only',
         async opcode => {
             stage.blocks.createBlock({id: 'block', opcode, topLevel: true, parent: null, next: null,
                 inputs: {}, fields: {}, x: 0, y: 0});

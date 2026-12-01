@@ -82,6 +82,7 @@ const base = {
                 /node_modules[\\/]pify/,
                 /node_modules[\\/]@shadcn[\\/]react[\\/]/,
                 /node_modules[\\/]@vernier[\\/]godirect/,
+                /node_modules[\\/]three[\\/]/,
                 /node_modules[\\/](yjs|lib0)[\\/]/
             ],
             options: {

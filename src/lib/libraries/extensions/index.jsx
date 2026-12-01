@@ -54,8 +54,11 @@ import customExtensionIcon from './custom/custom.svg';
 import returnIcon from './custom/return.svg';
 import galleryIcon from './gallery/gallery.svg';
 import planetIcon from '../../../assets/brand/planet-mark.svg';
-import {ACHIEVEMENT_EXTENSION_ID, ROOMS_EXTENSION_ID, planetPlatform} from '../../planet-project-platform';
+import {
+    ACHIEVEMENT_EXTENSION_ID, ROOMS_EXTENSION_ID, PLANET_3D_EXTENSION_ID, planetPlatform
+} from '../../planet-project-platform';
 import {achievementIcon} from '../../planet-achievement-extension';
+import planet3dIcon from './planet3d/planet3d.svg';
 
 const achievementCover =
     'https://cdn.letcu.com/frontend-static/v1/web/47e96d7744314568109fa671f70d261f2693416e83dcd6cc4e3e0b0b29252f42/achievement-icons/trophy.webp';
@@ -80,6 +83,18 @@ const planetExtension = {
 const turboWarpBrand = {APP_NAME: 'TurboWarp'};
 
 export default [
+    {
+        ...planetExtension,
+        name: '3D 创作',
+        extensionId: PLANET_3D_EXTENSION_ID,
+        iconURL: planet3dIcon,
+        insetIconURL: planet3dIcon,
+        description: '在插件内管理模型、场景、相机和光照，支持 HDR 环境、真实预览及材质编辑。',
+        samples: [
+            {href: `${process.env.ROOT || '/'}static/extensions/planet3d-api.sb3`, text: '模型、贴图与相机'},
+            {href: `${process.env.ROOT || '/'}static/extensions/planet3d-environment.sb3`, text: '天空、HDR 与光照'}
+        ]
+    },
     {
         ...planetExtension,
         name: '多人联机',

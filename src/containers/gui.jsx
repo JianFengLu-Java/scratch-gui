@@ -39,6 +39,8 @@ import cloudManagerHOC from '../lib/cloud-manager-hoc.jsx';
 import GUIComponent from '../components/gui/gui.jsx';
 import PlanetAchievementNotice from '../components/planet-achievement-notice/planet-achievement-notice.jsx';
 import PlanetAchievementManager from '../components/planet-achievement-manager/planet-achievement-manager.jsx';
+import Planet3DMaterialEditor from '../components/planet-3d-material-editor/planet-3d-material-editor.jsx';
+import Planet3DManager from '../components/planet-3d-manager/planet-3d-manager.jsx';
 import {setIsScratchDesktop} from '../lib/isScratchDesktop.js';
 import TWFullScreenResizerHOC from '../lib/tw-fullscreen-resizer-hoc.jsx';
 import TWThemeManagerHOC from './tw-theme-manager-hoc.jsx';
@@ -110,6 +112,8 @@ class GUI extends React.Component {
                 </GUIComponent>
                 <PlanetAchievementNotice vm={this.props.vm} />
                 <PlanetAchievementManager vm={this.props.vm} />
+                <Planet3DManager vm={this.props.vm} />
+                <Planet3DMaterialEditor vm={this.props.vm} />
             </React.Fragment>
         );
     }

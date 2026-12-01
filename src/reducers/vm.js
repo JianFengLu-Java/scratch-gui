@@ -1,6 +1,7 @@
 import VM from 'scratch-vm';
 import {installGameRooms} from '../lib/planet-game-rooms';
 import {installPlanetAchievements} from '../lib/planet-achievement-extension';
+import {installPlanet3D} from '../lib/planet-3d-extension';
 import {installExtensionManagement} from '../lib/planet-extension-management';
 import storage from '../lib/storage';
 import {MAXIMUM_CLOUD_VARIABLES} from '../lib/tw-cloud-limits';
@@ -9,6 +10,7 @@ const SET_VM = 'scratch-gui/vm/SET_VM';
 const defaultVM = new VM();
 installGameRooms(defaultVM);
 installPlanetAchievements(defaultVM);
+installPlanet3D(defaultVM);
 installExtensionManagement(defaultVM);
 defaultVM.setCompatibilityMode(true);
 defaultVM.runtime.cloudOptions.limit = MAXIMUM_CLOUD_VARIABLES;
@@ -21,6 +23,7 @@ const reducer = function (state, action) {
     case SET_VM:
         installGameRooms(action.vm);
         installPlanetAchievements(action.vm);
+        installPlanet3D(action.vm);
         installExtensionManagement(action.vm);
         return action.vm;
     default:

@@ -51,6 +51,7 @@ const BlocksComponent = props => {
             })}
             {...componentProps}
             componentRef={containerRef}
+            data-desktop-blocks={mobileLayout ? null : 'true'}
             data-mobile-blocks={mobileLayout ? 'true' : undefined}
             data-palette-expanded={paletteExpanded ? 'true' : 'false'}
             data-palette-panel={mobilePanel}
@@ -132,7 +133,22 @@ const BlocksComponent = props => {
                         <span aria-hidden="true" />
                     </div>
                 </React.Fragment>
-            ) : null}
+            ) : (
+                <div
+                    aria-label="调整积木列表宽度"
+                    aria-orientation="vertical"
+                    aria-valuemax={640}
+                    aria-valuemin={160}
+                    aria-valuenow={250}
+                    className={styles.desktopPaletteSplitter}
+                    data-desktop-blocks-splitter="true"
+                    role="separator"
+                    tabIndex={0}
+                    title="左右拖动调整积木列表宽度；方向键微调，双击或 Enter 恢复默认"
+                >
+                    <span aria-hidden="true" />
+                </div>
+            )}
         </Box>
     );
 };

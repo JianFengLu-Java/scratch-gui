@@ -3,8 +3,43 @@
 @import "../../css/z-index.css";
 
 .blocks {
+    position: relative;
     height: 100%;
 }
+
+.desktop-palette-splitter {
+    position: absolute;
+    z-index: 72;
+    top: 0;
+    bottom: 0;
+    left: 306px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 8px;
+    cursor: col-resize;
+    touch-action: none;
+    user-select: none;
+    outline: none;
+}
+.desktop-palette-splitter[hidden] { display: none; }
+.desktop-palette-splitter span {
+    width: 3px;
+    height: 32px;
+    border-radius: 3px;
+    background: var(--tw-tab-muted-foreground);
+    opacity: .45;
+    pointer-events: none;
+}
+@media (hover: hover) and (pointer: fine) {
+    .desktop-palette-splitter:hover span { opacity: .85; }
+}
+.desktop-palette-splitter[data-dragging="true"] span,
+.desktop-palette-splitter:focus-visible span {
+    background: var(--tw-dialog-ring);
+    opacity: 1;
+}
+.desktop-palette-splitter:focus-visible span { outline: 2px solid currentColor; outline-offset: 2px; }
 
 .drag-over:after {
     content: '';
