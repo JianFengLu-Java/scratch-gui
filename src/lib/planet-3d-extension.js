@@ -822,6 +822,23 @@ export class Planet3DExtension {
         });
     }
 
+    withReadyScene (operation) {
+        const scene = this.scene;
+        if (!scene) return this.withScene(operation);
+        const generation = this.generation;
+        try {
+            // Incremental camera controls must share one VM step. Returning a
+            // resolved Promise here would still yield after each movement.
+            const value = operation(scene);
+            if (generation === this.generation && scene === this.scene) this.lastResult = '成功';
+            return value;
+        } catch (error) {
+            if (generation === this.generation && scene === this.scene) {
+                this.lastResult = error.message || '3D 操作失败';
+            }
+        }
+    }
+
     createScene () {
         this.reset();
         return this.withScene(() => {});
@@ -886,16 +903,16 @@ export class Planet3DExtension {
         return this.withScene(scene => scene.setMouseControl(Cast.toString(args.MODE)));
     }
     moveCamera (args) {
-        return this.withScene(scene => scene.moveCamera(Cast.toString(args.DIRECTION), number(args.DISTANCE)));
+        return this.withReadyScene(scene => scene.moveCamera(Cast.toString(args.DIRECTION), number(args.DISTANCE)));
     }
     rotateCamera (args) {
-        return this.withScene(scene => scene.rotateCamera(number(args.YAW), number(args.PITCH)));
+        return this.withReadyScene(scene => scene.rotateCamera(number(args.YAW), number(args.PITCH)));
     }
     setOrbitTarget (args) {
         return this.withScene(scene => scene.setOrbitTarget(number(args.X), number(args.Y), number(args.Z)));
     }
     orbitCamera (args) {
-        return this.withScene(scene => scene.orbitCamera(number(args.YAW), number(args.PITCH)));
+        return this.withReadyScene(scene => scene.orbitCamera(number(args.YAW), number(args.PITCH)));
     }
     cameraPosition (args) {
         return this.scene ? this.scene.camera.position[axis(args.AXIS)] : 0;

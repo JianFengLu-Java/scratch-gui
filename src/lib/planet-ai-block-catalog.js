@@ -104,6 +104,23 @@ export const paletteEntry = block => {
     for (const input of block.inputList) {
         const child = input.connection && input.connection.targetBlock();
         if (!child || !child.isShadow()) continue;
+        // These are input defaults, not draggable palette entries. Expose their
+        // field names and a values example without advertising standalone menus.
+        const shadowFields = describeBlock(child).fields;
+        if (!entry.shadows) entry.shadows = Object.create(null);
+        entry.shadows[input.name] = {
+            opcode: child.type,
+            fields: Object.fromEntries(Object.entries(shadowFields)
+                .map(([key, value]) => [key, Array.isArray(value) ? 'menu' : value]))
+        };
+        const keys = Object.keys(shadowFields);
+        if (keys.length === 1) {
+            const field = child.getField && child.getField(keys[0]);
+            if (field && field.getValue) {
+                if (!entry.values) entry.values = Object.create(null);
+                entry.values[input.name] = field.getValue();
+            }
+        }
         for (const row of child.inputList) for (const field of row.fieldRow) {
             if (!field.name || !field.getOptions) continue;
             const menu = fieldSpec(field);
@@ -126,5 +143,7 @@ export const editorBlockReference = (vm, catalog) => {
         used += size;
     }
     return {revision: graphRevision(vm.editingTarget), palette, paletteTruncated: truncated,
+        inputValueUsage: 'Set native input defaults with values: {INPUT: value}. ' +
+            'shadows describes their opcode and fields; internal shadows require the matching parent and slot.',
         availableBuiltins: availableBuiltins(vm)};
 };

@@ -50,6 +50,20 @@ export const prepareVmEdit = (vm, args) => {
     const declarations = [];
     const aliases = new Map();
     const shapes = new Map();
+    // Internal menus/literals may be named before a later connect operation.
+    // Keep them outside the staged VM graph until their native parent is known.
+    const pendingShadows = new Map();
+    const claimedShadows = new Set();
+    const shadowParents = new Set();
+    const shadowTemplates = new Map();
+    for (const template of catalog.values()) {
+        for (const input of template.inputList) {
+            const child = input.connection && input.connection.targetBlock();
+            if (child && child.isShadow() && child.outputConnection && !shadowTemplates.has(child.type)) {
+                shadowTemplates.set(child.type, child);
+            }
+        }
+    }
     const touchedRoots = new Set();
     const procedureCodesRemoved = new Set();
     const descriptions = [];
@@ -62,6 +76,7 @@ export const prepareVmEdit = (vm, args) => {
     };
     const find = id => {
         const key = resolve(id);
+        if (pendingShadows.has(key)) return pendingShadows.get(key).block;
         check(own(graph._blocks, key), '找不到引用的积木');
         const block = graph.getBlock(key);
         touchedRoots.add(graph.getTopLevelScript(key));
@@ -96,6 +111,13 @@ export const prepareVmEdit = (vm, args) => {
     };
     const setField = (block, key, value) => {
         check(own(block.fields, key), `${block.opcode} 没有字段 ${key}`);
+        const pending = pendingShadows.get(block.id);
+        if (pending) {
+            // Validate against the destination's live menu, not a different
+            // instance of the same menu type in the flyout.
+            pending.fields.set(key, value);
+            return;
+        }
         if (own(fieldTypes, key)) return variableField(block, key, value);
         const template = templateFor(block);
         const field = template && template.getField && template.getField(key);
@@ -134,6 +156,34 @@ export const prepareVmEdit = (vm, args) => {
     const connect = (block, op) => {
         const parent = find(op.parent);
         const slot = text(op.slot);
+        const pending = pendingShadows.get(block.id);
+        if (pending) {
+            check(!parent.shadow && slot !== 'next', '内部默认积木需要对应的父输入');
+            // Existing workspace blocks can outlive a disabled extension. A new
+            // menu must still be backed by a currently available parent template.
+            check(Array.from(catalog.values()).some(template => template.type === parent.opcode),
+                `当前角色的积木栏没有 ${parent.opcode}`);
+            shadowParents.add(parent.opcode);
+            const source = templateFor(parent);
+            const inlet = source && source.getInput && source.getInput(slot);
+            const native = inlet && inlet.connection && inlet.connection.targetBlock();
+            const input = own(parent.inputs, slot) && parent.inputs[slot];
+            check(!input || input.block === input.shadow, '该输入已有积木，请先拆开');
+            check(native && native.isShadow() && native.type === block.opcode && input && input.shadow,
+                `${parent.opcode}.${slot} 没有匹配的 ${block.opcode} 默认输入`);
+            check(!claimedShadows.has(input.shadow), '该输入已由另一项默认积木创建操作使用');
+            const child = graph.getBlock(input.shadow);
+            check(child && child.shadow && child.opcode === native.type, '默认输入与积木定义不匹配');
+            shapes.set(child.id, native);
+            for (const [key, value] of pending.fields) setField(child, key, value);
+            for (const [alias, id] of aliases) {
+                if (id === block.id) aliases.set(alias, child.id);
+            }
+            claimedShadows.add(child.id);
+            pendingShadows.delete(block.id);
+            shapes.delete(block.id);
+            return;
+        }
         check(!block.shadow && !parent.shadow, '不能改变内部默认积木的连接');
         for (let p = parent; p; p = p.parent && graph.getBlock(p.parent)) check(p !== block, '积木连接形成循环');
         const parentSpec = spec(parent);
@@ -262,6 +312,17 @@ export const prepareVmEdit = (vm, args) => {
             node.appendChild(xml('field', {name: 'VALUE'}));
             return insert(node, {shape: op.opcode === 'argument_reporter_boolean' ? 'Boolean' : 'String|Number', inputs: {}});
         }
+        if (!template && shadowTemplates.has(op.opcode)) {
+            template = shadowTemplates.get(op.opcode);
+            const records = adaptBlock({xml: B.Xml.blockToDom(template, true)});
+            check(records.length === 1, '内部默认积木需要通过父输入设置');
+            const block = records[0];
+            block.topLevel = false;
+            block.shadow = true;
+            shapes.set(block.id, template);
+            pendingShadows.set(block.id, {block, fields: new Map()});
+            return block;
+        }
         check(template, `当前角色的积木栏没有 ${op.opcode}`);
         return insert(B.Xml.blockToDom(template, true), template);
     };
@@ -280,6 +341,7 @@ export const prepareVmEdit = (vm, args) => {
             check(op && own(names, op.op), '未知的 VM 编辑操作');
             text(op.id);
             let detail = op.id;
+            let action = names[op.op];
             if (op.op === 'declare') {
                 const type = {scalar: '', list: 'list', broadcast: 'broadcast_msg'}[op.kind];
                 check(['scalar', 'list', 'broadcast'].includes(op.kind) && ['local', 'global'].includes(op.scope), '声明类型或范围无效');
@@ -320,6 +382,9 @@ export const prepareVmEdit = (vm, args) => {
             } else {
                 const isNew = ['create', 'define', 'duplicate'].includes(op.op);
                 const block = isNew ? create(op) : find(op.id);
+                check(!pendingShadows.has(block.id) || isNew || ['set', 'connect'].includes(op.op),
+                    '内部默认积木需要先连接到对应的父输入');
+                if (isNew && pendingShadows.has(block.id)) action = '设置默认输入';
                 if (isNew) {
                     bind(op.id, block.id);
                     block.x = coordinate(op.x === undefined ? 40 + 36 * (graph.getScripts().length % 10) : op.x);
@@ -344,11 +409,12 @@ export const prepareVmEdit = (vm, args) => {
                     graph.deleteBlock(block.id);
                 }
             }
-            descriptions.push(`${names[op.op]} · ${detail}`);
+            descriptions.push(`${action} · ${detail}`);
         } catch (error) {
             throw new Error(`第 ${index + 1} 项：${error.message}`);
         }
     }
+    check(!pendingShadows.size, '内部默认积木需要连接到对应输入槽，请指定 parent 和 slot 或添加 connect 操作');
     for (const comment of Object.values(comments)) {
         if (comment.blockId && !graph.getBlock(comment.blockId)) delete comments[comment.id];
     }
@@ -380,6 +446,12 @@ export const prepareVmEdit = (vm, args) => {
     return {preview, apply: () => {
         check(!workspace.options || !workspace.options.readOnly, '当前项目为只读');
         check(vm.editingTarget === target && args.revision === graphRevision(target), '工作区已变化，请重新规划');
+        if (shadowParents.size) {
+            const current = blockCatalog(vm);
+            check(current && Array.from(shadowParents).every(opcode =>
+                Array.from(current.values()).some(template => template.type === opcode)),
+            '积木栏已变化，请根据当前启用的积木重新规划');
+        }
         // Keep the Blocks object shared by the target and its clones. Invalidate the compiler
         // and retire active threads using an edited stack, including calls into edited procedures.
         const editedProcedure = Array.from(touchedRoots).some(id =>

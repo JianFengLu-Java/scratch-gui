@@ -42,6 +42,8 @@ const STARTER_PROMPTS = [
     {label: '生成造型', prompt: '给当前角色画一个适合它的探险家造型'},
     {label: '绘制背景', prompt: '为舞台画一幅傍晚的森林背景，远处有山，近处有一条溪流'}
 ];
+const MAX_VALIDATION_REPAIRS = 2;
+const MAX_AUTOMATIC_READS = 3;
 
 const projectIdFromRoute = () => {
     const match = location.pathname.match(/^\/create\/(\d+)\/(?:editor|fullscreen)\/?$/);
@@ -62,6 +64,34 @@ const toolStatesFromMessages = messages => messages.reduce((states, message) => 
     });
     return states;
 }, {});
+
+const toolRecoveriesFromMessages = messages => messages.reduce((recoveries, message, index) => {
+    if (message.role !== 'TOOL' || !Array.isArray(message.toolResult)) return recoveries;
+    for (const item of message.toolResult) {
+        if (item.name !== 'workspace.edit' || item.status !== 'FAILED' || !item.result ||
+            item.result.phase !== 'validation' || item.result.applied !== false) continue;
+        const continued = messages.slice(index + 1).some(row => row.role === 'USER' ||
+            (row.role === 'ASSISTANT' && row.toolCalls && row.toolCalls.some(call => call.name === 'workspace.edit')));
+        recoveries[item.toolCallId] = {status: continued ? 'continued' : 'paused', error: item.error || ''};
+    }
+    return recoveries;
+}, {});
+
+const validationRepairsFromMessages = messages => messages.reduce((count, message) => {
+    if (message.role === 'USER') return 0;
+    if (message.role !== 'TOOL' || !Array.isArray(message.toolResult)) return count;
+    return Math.min(MAX_VALIDATION_REPAIRS, count + message.toolResult.filter(item =>
+        item.name === 'workspace.edit' && item.status === 'FAILED' && item.result &&
+        item.result.phase === 'validation' && item.result.applied === false).length);
+}, 0);
+
+const validationReceipt = (call, error) => ({
+    toolCallId: call.id,
+    name: call.name,
+    status: 'FAILED',
+    result: {phase: 'validation', applied: false},
+    error: String(error).slice(0, 500)
+});
 
 const imageReceiptRecorded = (messages, call, job) => messages.some(message =>
     message.role === 'TOOL' && Array.isArray(message.toolResult) && message.toolResult.some(result =>
@@ -95,9 +125,11 @@ class PlanetAiAssistant extends React.Component {
             errorCode: null,
             errorTraceId: null,
             toolStates: {},
-            toolPhases: {}
+            toolPhases: {},
+            toolRecoveries: {}
         };
         this.historyRequest = 0;
+        this.validationRepairCount = 0;
         this.materials = new Map();
         this.imagePollers = new Map();
         this.imageRequests = new Map();
@@ -257,10 +289,12 @@ class PlanetAiAssistant extends React.Component {
         try {
             const conversation = await createAssistantConversation(this.projectId);
             this.rememberConversation(conversation.id);
+            this.validationRepairCount = 0;
             this.setState(previous => ({
                 loadingHistory: false,
                 toolStates: {},
                 toolPhases: {},
+                toolRecoveries: {},
                 conversationId: conversation.id,
                 draftVersion: previous.draftVersion + 1,
                 input: '',
@@ -289,9 +323,11 @@ class PlanetAiAssistant extends React.Component {
         try {
             const messages = await loadAssistantMessages(conversationId);
             if (request !== this.historyRequest) return;
+            this.validationRepairCount = validationRepairsFromMessages(messages);
             this.setState({
                 messages: messages.map(row => ({...row, material: this.materials.get(row.id)})),
                 toolStates: toolStatesFromMessages(messages),
+                toolRecoveries: toolRecoveriesFromMessages(messages),
                 toolPhases: messages.filter(row => Array.isArray(row.toolResult))
                     .reduce((phases, row) => {
                         row.toolResult.forEach(item => {
@@ -331,6 +367,7 @@ class PlanetAiAssistant extends React.Component {
             return false;
         }
         const controller = new AbortController();
+        this.validationRepairCount = 0;
         this.pendingTurn = controller;
         const user = {...localMessage('USER', content), reference};
         const reply = {...localMessage('ASSISTANT', ''), streaming: true, startedAt: Date.now()};
@@ -413,7 +450,7 @@ class PlanetAiAssistant extends React.Component {
                     error: controller.signal.aborted ? '已停止生成' : error.message,
                     errorCode: error.code || null,
                     errorTraceId: error.traceId || null,
-                    input: previous.input || content,
+                    input: error.validationRepair ? previous.input : previous.input || content,
                     messages: previous.messages.map(m => (m.id === reply.id ? {
                         ...m,
                         streaming: false,
@@ -463,7 +500,12 @@ class PlanetAiAssistant extends React.Component {
                     reply.reasoningContent = (reply.reasoningContent || '') + delta;
                     update();
                 });
-            if (!this.disposed) {
+            if (signal && signal.aborted) {
+                const stopped = new Error('已停止生成');
+                stopped.name = 'AbortError';
+                throw stopped;
+            }
+            if (!this.disposed && !(signal && signal.aborted)) {
                 this.setState(previous => ({
                     messages: previous.messages.map(row => (row.id === reply.id ? {
                         ...turn.message,
@@ -494,15 +536,50 @@ class PlanetAiAssistant extends React.Component {
     }
 
     async readRequestedDetails (conversationId, message, signal, reference) {
-        for (let page = 0; page < 3; page++) {
+        let reads = 0;
+        const seen = new Set();
+        for (;;) {
+            if (this.disposed || (signal && signal.aborted)) return;
             const call = message.toolCalls && message.toolCalls[0];
+            if (!call || seen.has(call.id)) return;
+            seen.add(call.id);
             if (call && call.name === 'assets.generate_image' && !this.disposed && !(signal && signal.aborted)) {
                 await this.generateRequestedMaterial(conversationId, message, call, reference, signal);
                 return;
             }
+            if (call.name === 'workspace.edit') {
+                const preview = this.describeTool(call);
+                if (preview.valid || this.state.toolStates[call.id]) return;
+                const context = buildAssistantEditorContext(this.props.vm);
+                if (!this.canRepairTool(call, context) || this.validationRepairCount >= MAX_VALIDATION_REPAIRS) {
+                    this.setToolRecovery(call.id, 'paused', preview.description);
+                    return;
+                }
+                this.validationRepairCount++;
+                this.setToolRecovery(call.id, 'repairing', preview.description);
+                this.setToolState(call.id, 'failed');
+                this.setState(previous => ({toolPhases: {...previous.toolPhases, [call.id]: 'script'}}));
+                try {
+                    const next = await this.continueWithToolResults(conversationId, message,
+                        [validationReceipt(call, preview.description)], context, signal);
+                    if (this.disposed || (signal && signal.aborted)) {
+                        this.setToolRecovery(call.id, 'paused', preview.description);
+                        return;
+                    }
+                    const continued = next.message.toolCalls && next.message.toolCalls.length > 0;
+                    this.setToolRecovery(call.id, continued ? 'continued' : 'paused', preview.description);
+                    message = next.message;
+                } catch (error) {
+                    this.setToolRecovery(call.id, 'paused', error.message || preview.description);
+                    error.validationRepair = true;
+                    throw error;
+                }
+                continue;
+            }
             if (!call || !['workspace.inspect', 'extensions.enable_builtin',
                 'extensions.import_url', 'network.read_url'].includes(call.name) ||
-                this.disposed || (signal && signal.aborted)) return;
+                reads >= MAX_AUTOMATIC_READS) return;
+            reads++;
             this.setToolState(call.id, 'running');
             let result;
             try {
@@ -523,12 +600,20 @@ class PlanetAiAssistant extends React.Component {
         }
     }
 
+    canRepairTool (call, context) {
+        const target = this.props.vm.editingTarget;
+        const tools = context.capabilityBoundary && context.capabilityBoundary.tools;
+        return target && call.arguments && call.arguments.targetId === target.id &&
+            Array.isArray(tools) && tools.includes('workspace.edit');
+    }
+
     async handleTool (message, toolCall, accepted) {
-        if (this.state.sending || this.state.toolStates[toolCall.id]) return;
+        if (this.pendingTurn || this.state.sending || this.state.toolStates[toolCall.id]) return;
         this.setState({sending: true});
         this.setToolState(toolCall.id, 'running');
         let result;
         let phase;
+        let validationFailed = false;
         try {
             if (accepted) {
                 result = await executeAssistantTool(this.props.vm, toolCall, step => {
@@ -540,26 +625,38 @@ class PlanetAiAssistant extends React.Component {
             }
         } catch (error) {
             result = {status: 'FAILED', error: error.message || String(error)};
-            this.setState({error: result.error});
+            validationFailed = toolCall.name === 'workspace.edit' && phase === 'script';
+            if (validationFailed) this.setToolRecovery(toolCall.id, 'repairing', result.error);
+            else this.setState({error: result.error});
         }
         this.setToolState(toolCall.id, result.status.toLowerCase());
         const controller = new AbortController();
         this.pendingTurn = controller;
         try {
+            const context = buildAssistantEditorContext(this.props.vm);
+            const repairable = validationFailed && this.canRepairTool(toolCall, context) &&
+                this.validationRepairCount < MAX_VALIDATION_REPAIRS;
+            if (validationFailed && !repairable) this.setToolRecovery(toolCall.id, 'paused', result.error);
+            if (repairable) this.validationRepairCount++;
             const turn = await this.continueWithToolResults(
                 this.state.conversationId,
                 message,
-                [{
+                [repairable ? validationReceipt(toolCall, result.error) : {
                     toolCallId: toolCall.id,
                     name: toolCall.name,
                     status: result.status,
                     result: result.status === 'SUCCEEDED' ? result : phase ? {phase} : null,
                     error: result.error || null
                 }],
-                buildAssistantEditorContext(this.props.vm), controller.signal
+                context, controller.signal
             );
+            if (repairable) {
+                const continued = turn.message.toolCalls && turn.message.toolCalls.length > 0;
+                this.setToolRecovery(toolCall.id, continued ? 'continued' : 'paused', result.error);
+            }
             await this.readRequestedDetails(this.state.conversationId, turn.message, controller.signal);
         } catch (error) {
+            if (validationFailed) this.setToolRecovery(toolCall.id, 'paused', error.message || result.error);
             if (!this.disposed) this.setState({error: controller.signal.aborted ? '已停止生成' : error.message});
         } finally {
             this.pendingTurn = null;
@@ -572,6 +669,27 @@ class PlanetAiAssistant extends React.Component {
         this.setState(previous => ({
             toolStates: {...previous.toolStates, [toolCallId]: value}
         }));
+    }
+
+    setToolRecovery (toolCallId, status, error) {
+        if (this.disposed) return;
+        this.setState(previous => ({
+            toolRecoveries: {...previous.toolRecoveries, [toolCallId]: {status, error}}
+        }));
+    }
+
+    async handleRepairTool (message, call) {
+        if (this.pendingTurn || this.state.sending || this.state.loadingHistory || call.name !== 'workspace.edit' ||
+            ['succeeded', 'cancelled'].includes(this.state.toolStates[call.id])) return;
+        const previous = this.state.toolRecoveries[call.id];
+        const error = (previous && previous.error) || this.describeTool(call).description;
+        this.setToolRecovery(call.id, 'repairing', error);
+        // A receipt may already be committed even when its stream disconnected.
+        // An explicit follow-up keeps the conversation without resubmitting it.
+        const sent = await this.handleSend(`继续处理当前任务。请检查当前工作区，修正尚未完成的积木操作，` +
+            `保留已完成内容，不要重复执行原计划。原计划 ${message.id}；校验信息：${String(error).slice(0, 500)}。` +
+            '请生成修正后的操作，等待我确认后再应用。');
+        this.setToolRecovery(call.id, sent ? 'continued' : 'paused', error);
     }
 
     async refreshConversationList () {
@@ -595,7 +713,7 @@ class PlanetAiAssistant extends React.Component {
         try {
             return {...previewAssistantTool(this.props.vm, call), valid: true};
         } catch (error) {
-            return {title: '请重新规划操作', description: error.message, valid: false};
+            return {title: '操作需要调整', description: error.message, valid: false};
         }
     }
 
@@ -992,7 +1110,8 @@ class PlanetAiAssistant extends React.Component {
                             return this.generateRequestedMaterial(request.conversationId, request.message,
                                 request.call, request.reference);
                         },
-                        onTool: (message, call, accepted) => this.handleTool(message, call, accepted)
+                        onTool: (message, call, accepted) => this.handleTool(message, call, accepted),
+                        onRepairTool: (message, call) => this.handleRepairTool(message, call)
                     }}
                 />
             </DockPanel>

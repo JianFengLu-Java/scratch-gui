@@ -169,7 +169,8 @@ describe('planet AI tools', () => {
                 sounds: ['喵']
             }],
             capabilityBoundary: {
-                tools: ['blocks.create_script', 'sprites.create', 'assets.add_costume', 'sprites.import_library', 'variables.create', 'workspace.inspect', 'network.read_url'],
+                tools: ['assets.generate_image', 'blocks.create_script', 'sprites.create', 'assets.add_costume',
+                    'sprites.import_library', 'variables.create', 'workspace.inspect', 'network.read_url'],
                 writeScope: 'APPEND_TO_SELECTED_TARGET_OR_ADD_GLOBAL_VARIABLE',
                 requiresConfirmation: true
             }
