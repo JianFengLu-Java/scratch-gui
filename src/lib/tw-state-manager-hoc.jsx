@@ -20,6 +20,7 @@ import {
 import {generateRandomUsername} from './tw-username';
 import {setSearchParams} from './tw-navigation-utils';
 import {defaultStageSize} from '../reducers/custom-stage-size';
+import {isExtensionPreview} from './planet-extension-preview-mode';
 
 /* eslint-disable no-alert */
 
@@ -283,6 +284,10 @@ const TWStateManager = function (WrappedComponent) {
             ]);
         }
         componentDidMount () {
+            if (isExtensionPreview) {
+                this.props.onSetProjectId(defaultProjectId);
+                return;
+            }
             const urlParams = new URLSearchParams(location.search);
 
             if (urlParams.has('fps')) {
@@ -376,6 +381,7 @@ const TWStateManager = function (WrappedComponent) {
             window.addEventListener('popstate', this.handlePopState);
         }
         componentDidUpdate (prevProps) {
+            if (isExtensionPreview) return;
             if (this.props.username !== prevProps.username && this.props.username !== this.doNotPersistUsername) {
                 // TODO: this always restores the current username once at startup, which is unnecessary
                 setLocalStorage(USERNAME_KEY, this.props.username);

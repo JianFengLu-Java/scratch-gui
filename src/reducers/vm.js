@@ -3,6 +3,8 @@ import {installGameRooms} from '../lib/planet-game-rooms';
 import {installPlanetAchievements} from '../lib/planet-achievement-extension';
 import {installPlanet3D} from '../lib/planet-3d-extension';
 import {installExtensionManagement} from '../lib/planet-extension-management';
+import {installNativeExtensionTitles} from '../lib/planet-native-extension-titles';
+import {installUserExtensionRuntime} from '../lib/planet-user-extensions';
 import storage from '../lib/storage';
 import {MAXIMUM_CLOUD_VARIABLES} from '../lib/tw-cloud-limits';
 
@@ -12,6 +14,8 @@ installGameRooms(defaultVM);
 installPlanetAchievements(defaultVM);
 installPlanet3D(defaultVM);
 installExtensionManagement(defaultVM);
+installNativeExtensionTitles(defaultVM);
+installUserExtensionRuntime(defaultVM);
 defaultVM.setCompatibilityMode(true);
 defaultVM.runtime.cloudOptions.limit = MAXIMUM_CLOUD_VARIABLES;
 defaultVM.attachStorage(storage);
@@ -25,6 +29,8 @@ const reducer = function (state, action) {
         installPlanetAchievements(action.vm);
         installPlanet3D(action.vm);
         installExtensionManagement(action.vm);
+        installNativeExtensionTitles(action.vm);
+        installUserExtensionRuntime(action.vm);
         return action.vm;
     default:
         return state;

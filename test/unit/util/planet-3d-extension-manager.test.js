@@ -1,5 +1,5 @@
 import EventEmitter from 'events';
-import {Planet3DExtension} from '../../../src/lib/planet-3d-extension';
+import {MANAGER_OPEN_EVENT, MANAGER_REQUEST_EVENT, Planet3DExtension} from '../../../src/lib/planet-3d-extension';
 import {defaultState, saveState} from '../../../src/lib/planet-3d-project-state';
 
 const deferred = () => {
@@ -74,6 +74,19 @@ test('opening the manager is lazy and does not create or select Scratch targets'
     expect(runtime.planet3DVM.setEditingTarget).toBe(select);
     expect(addSprite).not.toHaveBeenCalled();
     extension.reset();
+});
+
+test('an editor request resolves the controller for its token while executing the block has no editor effects', async () => {
+    const {runtime, extension, loadManager} = setup();
+    const opened = jest.fn();
+    runtime.on(MANAGER_OPEN_EVENT, opened);
+    extension.resourceManager();
+    expect(loadManager).not.toHaveBeenCalled();
+    const token = {};
+    runtime.emit(MANAGER_REQUEST_EVENT, token);
+    await settle();
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(opened).toHaveBeenCalledWith(extension.manager, token);
 });
 
 test('stopping during a cold manager load starts a fresh restore for the saved scene', async () => {

@@ -54,6 +54,7 @@ class LibraryComponent extends React.Component {
             'handleToggleExtension',
             'handleFavorite',
             'handleTagClick',
+            'handleTagKeyDown',
             'setFilteredDataRef'
         ]);
         const favorites = this.readFavoritesFromStorage();
@@ -144,6 +145,12 @@ class LibraryComponent extends React.Component {
                 previewLoadingItem: null,
                 selectedTag: tag.toLowerCase()
             });
+        }
+    }
+    handleTagKeyDown (event) {
+        if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            this.handleTagClick(event.currentTarget.dataset.tag);
         }
     }
     handleMouseEnter (id) {
@@ -279,18 +286,19 @@ class LibraryComponent extends React.Component {
         return filteredItems;
     }
     scrollToTop () {
-        this.filteredDataRef.scrollTop = 0;
+        if (this.filteredDataRef) this.filteredDataRef.scrollTop = 0;
     }
     setFilteredDataRef (ref) {
         this.filteredDataRef = ref;
     }
     render () {
         const filteredData = this.state.canDisplay && this.props.data && this.getFilteredData();
+        const tagContent = this.props.renderTagContent && this.props.renderTagContent(this.state.selectedTag);
         const content = (
             <React.Fragment>
                 {(this.props.filterable || this.props.tags) && (
                     <div className={styles.filterBar}>
-                        {this.props.filterable && (
+                        {this.props.filterable && !tagContent && (
                             <Filter
                                 className={classNames(
                                     styles.filterBarItem,
@@ -303,7 +311,7 @@ class LibraryComponent extends React.Component {
                                 onClear={this.handleFilterClear}
                             />
                         )}
-                        {this.props.filterable && this.props.tags && (
+                        {this.props.filterable && !tagContent && this.props.tags && (
                             <Divider className={classNames(styles.filterBarItem, styles.divider)} />
                         )}
                         {this.props.tags &&
@@ -317,7 +325,11 @@ class LibraryComponent extends React.Component {
                                             tagProps.className
                                         )}
                                         key={`tag-button-${id}`}
+                                        aria-pressed={this.state.selectedTag === tagProps.tag.toLowerCase()}
+                                        data-tag={tagProps.tag}
+                                        tabIndex={0}
                                         onClick={this.handleTagClick}
+                                        onKeyDown={this.handleTagKeyDown}
                                         {...tagProps}
                                     />
                                 ))}
@@ -339,7 +351,7 @@ class LibraryComponent extends React.Component {
                     })}
                     ref={this.setFilteredDataRef}
                 >
-                    {filteredData && this.getFilteredData().map((dataItem, index) => (
+                    {tagContent || (filteredData && filteredData.map((dataItem, index) => (
                         dataItem === '---' ? (
                             <Separator key={index} />
                         ) : (
@@ -382,8 +394,8 @@ class LibraryComponent extends React.Component {
                                 onSelect={this.handleSelect}
                             />
                         )
-                    ))}
-                    {filteredData && this.props.removedTrademarks && (
+                    )))}
+                    {!tagContent && filteredData && this.props.removedTrademarks && (
                         <React.Fragment>
                             {filteredData.length > 0 && (
                                 <Separator />
@@ -391,7 +403,7 @@ class LibraryComponent extends React.Component {
                             <RemovedTrademarks />
                         </React.Fragment>
                     )}
-                    {!filteredData && (
+                    {!tagContent && !filteredData && (
                         <div className={styles.spinnerWrapper}>
                             <Spinner
                                 large
@@ -465,6 +477,7 @@ LibraryComponent.propTypes = {
     statusIsError: PropTypes.bool,
     onToggleExtension: PropTypes.func,
     onRequestClose: PropTypes.func,
+    renderTagContent: PropTypes.func,
     setStopHandler: PropTypes.func,
     showPlayButton: PropTypes.bool,
     tags: PropTypes.arrayOf(PropTypes.shape(TagButton.propTypes)),

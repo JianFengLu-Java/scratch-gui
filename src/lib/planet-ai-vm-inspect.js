@@ -9,7 +9,7 @@ const extensionBlocks = vm => {
     const rows = new Map(builtinBlocks.map(row => [row.opcode, row]));
     for (const category of vm.runtime._blockInfo || []) {
         for (const {info} of category.blocks || []) {
-            if (!info || !info.opcode) continue;
+            if (!info || !info.opcode || info.hideFromPalette) continue;
             const opcode = `${category.id}_${info.opcode}`;
             rows.set(opcode, {extensionId: category.id, opcode, blockType: info.blockType,
                 text: info.text, arguments: info.arguments});

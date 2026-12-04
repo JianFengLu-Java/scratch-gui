@@ -18,6 +18,7 @@ import extensionLibraryContent, {
 import extensionTags from '../lib/libraries/tw-extension-tags';
 
 import LibraryComponent from '../components/library/library.jsx';
+import PlanetOwnedExtensions from '../components/planet-owned-extensions/planet-owned-extensions.jsx';
 import extensionIcon from '../components/action-menu/icon--sprite.svg';
 
 const messages = defineMessages({
@@ -92,8 +93,10 @@ class ExtensionLibrary extends React.PureComponent {
         super(props);
         bindAll(this, [
             'handleItemSelect',
+            'handleOwnedExtensionUsed',
             'handleToggleExtension',
             'refreshExtensions',
+            'renderTagContent',
             'loadGallery'
         ]);
         installExtensionManagement(props.vm);
@@ -121,6 +124,19 @@ class ExtensionLibrary extends React.PureComponent {
     }
     refreshExtensions () {
         this.setState({extensions: getRegisteredExtensions(this.props.vm)});
+    }
+    handleOwnedExtensionUsed (extensionId) {
+        this.props.onRequestClose();
+        this.props.onCategorySelected(extensionId);
+    }
+    renderTagContent (tag) {
+        if (tag !== 'mine') return null;
+        return (
+            <PlanetOwnedExtensions
+                vm={this.props.vm}
+                onUse={this.handleOwnedExtensionUsed}
+            />
+        );
     }
     async handleToggleExtension (item) {
         if (this.togglingExtension) return;
@@ -280,7 +296,8 @@ class ExtensionLibrary extends React.PureComponent {
                 filterable
                 persistableKey="extensionId"
                 id="extensionLibrary"
-                tags={[{tag: 'enabled', intlLabel: '已启用'}, ...extensionTags]}
+                tags={[{tag: 'mine', intlLabel: '我的插件'}, {tag: 'enabled', intlLabel: '已启用'}, ...extensionTags]}
+                renderTagContent={this.renderTagContent}
                 title={this.props.intl.formatMessage(messages.extensionTitle)}
                 statusMessage={this.state.statusMessage}
                 statusIsError={this.state.statusIsError}

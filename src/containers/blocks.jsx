@@ -2,7 +2,10 @@ import bindAll from 'lodash.bindall';
 import debounce from 'lodash.debounce';
 import defaultsDeep from 'lodash.defaultsdeep';
 import makeToolboxXML from '../lib/make-toolbox-xml';
+import {MANAGER_BLOCK_TYPE} from '../lib/planet-3d-extension';
 import {EXTENSION_STATE_CHANGED, getEnabledExtensionCategories} from '../lib/planet-extension-management';
+import {getUnavailableUserExtensionIds} from '../lib/planet-user-extensions';
+import {EXTENSION_PREVIEW_CATEGORY_SELECTED, isExtensionPreview} from '../lib/planet-extension-preview-mode';
 import {VM_TOOLBOX_CHANGED} from '../lib/planet-ai-vm-edit';
 import {ASSISTANT_VARIABLE_CREATED} from '../lib/planet-ai-tools';
 import PropTypes from 'prop-types';
@@ -14,6 +17,7 @@ import VM from 'scratch-vm';
 import log from '../lib/log.js';
 import Prompt from './prompt.jsx';
 import BlocksComponent from '../components/blocks/blocks.jsx';
+import Planet3DManager from '../components/planet-3d-manager/planet-3d-manager.jsx';
 import configureMobileBlocksLayout from '../lib/mobile-blocks-layout';
 import configureDesktopBlocksLayout from '../lib/desktop-blocks-layout';
 import ExtensionLibrary from './extension-library.jsx';
@@ -125,6 +129,7 @@ class Blocks extends React.Component {
             'handleBlocksInfoUpdate',
             'handleExtensionStateChanged',
             'handleAssistantVariableCreated',
+            'handleWorkspaceBlockEvent',
             'onTargetsUpdate',
             'onVisualReport',
             'onWorkspaceUpdate',
@@ -141,7 +146,8 @@ class Blocks extends React.Component {
 
         this.state = {
             prompt: null,
-            paletteExpanded: window.innerHeight > 480
+            paletteExpanded: window.innerHeight > 480,
+            workspaceReady: false
         };
         this.onTargetsUpdate = debounce(this.onTargetsUpdate, 100);
         this.toolboxUpdateQueue = [];
@@ -279,6 +285,7 @@ class Blocks extends React.Component {
             this.handleExtensionAdded(category);
         }
 
+        this.setState({workspaceReady: true});
         gentlyRequestPersistentStorage();
     }
     get paletteExpanded () {
@@ -288,6 +295,7 @@ class Blocks extends React.Component {
         return (
             this.state.prompt !== nextState.prompt ||
             this.state.paletteExpanded !== nextState.paletteExpanded ||
+            this.state.workspaceReady !== nextState.workspaceReady ||
             this.props.guideExpandPalette !== nextProps.guideExpandPalette ||
             this.props.mobilePanel !== nextProps.mobilePanel ||
             this.props.isVisible !== nextProps.isVisible ||
@@ -452,8 +460,16 @@ class Blocks extends React.Component {
         }
     }
 
+    handleWorkspaceBlockEvent (event) {
+        if (event.element === 'stackclick') {
+            const block = this.workspace.getBlockById(event.blockId);
+            if (block && block.type === MANAGER_BLOCK_TYPE) return;
+        }
+        this.props.vm.blockListener(event);
+    }
+
     attachVM () {
-        this.workspace.addChangeListener(this.props.vm.blockListener);
+        this.workspace.addChangeListener(this.handleWorkspaceBlockEvent);
         this.flyoutWorkspace = this.workspace
             .getFlyout()
             .getWorkspace();
@@ -468,6 +484,9 @@ class Blocks extends React.Component {
         this.props.vm.addListener('targetsUpdate', this.onTargetsUpdate);
         this.props.vm.addListener('MONITORS_UPDATE', this.handleMonitorsUpdate);
         this.props.vm.addListener('EXTENSION_ADDED', this.handleExtensionAdded);
+        if (isExtensionPreview) {
+            this.props.vm.addListener(EXTENSION_PREVIEW_CATEGORY_SELECTED, this.handleCategorySelected);
+        }
         this.props.vm.addListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.addListener(EXTENSION_STATE_CHANGED, this.handleExtensionStateChanged);
         this.props.vm.addListener(VM_TOOLBOX_CHANGED, this.requestToolboxUpdate);
@@ -476,6 +495,7 @@ class Blocks extends React.Component {
         this.props.vm.addListener('PERIPHERAL_DISCONNECTED', this.handleStatusButtonUpdate);
     }
     detachVM () {
+        this.workspace.removeChangeListener(this.handleWorkspaceBlockEvent);
         this.props.vm.removeListener('SCRIPT_GLOW_ON', this.onScriptGlowOn);
         this.props.vm.removeListener('SCRIPT_GLOW_OFF', this.onScriptGlowOff);
         this.props.vm.removeListener('BLOCK_GLOW_ON', this.onBlockGlowOn);
@@ -485,6 +505,9 @@ class Blocks extends React.Component {
         this.props.vm.removeListener('targetsUpdate', this.onTargetsUpdate);
         this.props.vm.removeListener('MONITORS_UPDATE', this.handleMonitorsUpdate);
         this.props.vm.removeListener('EXTENSION_ADDED', this.handleExtensionAdded);
+        if (isExtensionPreview) {
+            this.props.vm.removeListener(EXTENSION_PREVIEW_CATEGORY_SELECTED, this.handleCategorySelected);
+        }
         this.props.vm.removeListener('BLOCKSINFO_UPDATE', this.handleBlocksInfoUpdate);
         this.props.vm.removeListener(EXTENSION_STATE_CHANGED, this.handleExtensionStateChanged);
         this.props.vm.removeListener(VM_TOOLBOX_CHANGED, this.requestToolboxUpdate);
@@ -582,8 +605,23 @@ class Blocks extends React.Component {
         }
 
         // Remove and reattach the workspace listener (but allow flyout events)
-        this.workspace.removeChangeListener(this.props.vm.blockListener);
+        this.workspace.removeChangeListener(this.handleWorkspaceBlockEvent);
         const dom = this.ScratchBlocks.Xml.textToDom(data.xml);
+        const unavailable = getUnavailableUserExtensionIds(this.props.vm);
+        if (unavailable.size) {
+            const usesUnavailableExtension = element => unavailable.has(element.getAttribute('type')?.split('_')[0]);
+            // Blockly cannot display unknown opcodes. Omit only the affected
+            // stacks from this view, while retaining every block in the VM save data.
+            for (const stack of Array.from(dom.children)) {
+                if (usesUnavailableExtension(stack) ||
+                    Array.from(stack.querySelectorAll('block[type], shadow[type]')).some(usesUnavailableExtension)) {
+                    stack.remove();
+                }
+            }
+            // Blockly delivers workspace clear/create events asynchronously.
+            // Suppress redraw events before clearing a projected workspace.
+            this.ScratchBlocks.Events.disable();
+        }
         try {
             this.ScratchBlocks.Xml.clearWorkspaceAndLoadFromXml(dom, this.workspace);
         } catch (error) {
@@ -600,8 +638,10 @@ class Blocks extends React.Component {
                 error.message = `Workspace Update Error: ${error.message}`;
             }
             log.error(error);
+        } finally {
+            if (unavailable.size) this.ScratchBlocks.Events.enable();
+            this.workspace.addChangeListener(this.handleWorkspaceBlockEvent);
         }
-        this.workspace.addChangeListener(this.props.vm.blockListener);
 
         if (this.props.vm.editingTarget && this.props.workspaceMetrics.targets[this.props.vm.editingTarget.id]) {
             const {scrollX, scrollY, scale} = this.props.workspaceMetrics.targets[this.props.vm.editingTarget.id];
@@ -643,7 +683,16 @@ class Blocks extends React.Component {
                     if (blockInfo.info && blockInfo.info.isDynamic) {
                         dynamicBlocksInfo.push(blockInfo);
                     } else if (blockInfo.json) {
-                        staticBlocksJson.push(injectExtensionBlockTheme(blockInfo.json, this.props.theme));
+                        const json = injectExtensionBlockTheme(blockInfo.json, this.props.theme);
+                        if (json.type === MANAGER_BLOCK_TYPE) {
+                            // This draggable editor block stands alone on the scripts canvas.
+                            const managerBlock = {...json, tooltip: '拖到代码区后点击积木打开 3D 资源管理器'};
+                            delete managerBlock.previousStatement;
+                            delete managerBlock.nextStatement;
+                            staticBlocksJson.push(managerBlock);
+                        } else {
+                            staticBlocksJson.push(json);
+                        }
                     }
                     // otherwise it's a non-block entry such as '---'
                 });
@@ -825,6 +874,11 @@ class Blocks extends React.Component {
                     readOnly={readOnly}
                     {...props}
                 />
+                {!readOnly && this.state.workspaceReady && (<Planet3DManager
+                    visible={isVisible}
+                    vm={vm}
+                    workspace={this.workspace}
+                />)}
                 {this.state.prompt ? (
                     <Prompt
                         defaultValue={this.state.prompt.defaultValue}

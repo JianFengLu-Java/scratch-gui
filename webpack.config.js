@@ -5,6 +5,7 @@ const webpack = require('webpack');
 // Plugins
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const HtmlWebpackPlugin = require('html-webpack-plugin');
+const MonacoWebpackPlugin = require('monaco-editor-webpack-plugin');
 
 // PostCss
 const autoprefixer = require('autoprefixer');
@@ -27,6 +28,7 @@ const htmlWebpackPluginCommon = {
 
 // When this changes, the path for all JS files will change, bypassing any HTTP caches
 const CACHE_EPOCH = 'pentapod';
+const globalStyles = /node_modules[\\/](?:@douyinfe|monaco-editor)[\\/]/;
 
 const base = {
     mode: process.env.NODE_ENV === 'production' ? 'production' : 'development',
@@ -74,6 +76,14 @@ const base = {
     },
     module: {
         rules: [{
+            // Transpile the Monaco ESM before Webpack 4 parses it, including the inline editor.api request.
+            test: /node_modules[\\/]monaco-editor[\\/].*\.js$/,
+            enforce: 'pre',
+            loader: 'esbuild-loader',
+            options: {
+                target: 'es2019'
+            }
+        }, {
             test: /\.m?jsx?$/,
             loader: 'babel-loader',
             include: [
@@ -97,9 +107,9 @@ const base = {
             }
         },
         {
-            // Semi ships global class names (for example `.semi-modal`). Keep those classes global;
-            // the editor's default CSS rule below intentionally treats its own styles as modules.
-            test: /node_modules[\\/]@douyinfe[\\/].*\.css$/,
+            // Monaco and Semi use global CSS selectors for class names they create at runtime.
+            test: /\.css$/,
+            include: globalStyles,
             use: [{
                 loader: 'style-loader'
             }, {
@@ -111,7 +121,7 @@ const base = {
         },
         {
             test: /\.css$/,
-            exclude: /node_modules[\\/]@douyinfe[\\/]/,
+            exclude: globalStyles,
             use: [{
                 loader: 'style-loader'
             }, {
@@ -138,8 +148,22 @@ const base = {
         }]
     },
     plugins: [
+        new MonacoWebpackPlugin({
+            // JavaScript uses the TypeScript worker.
+            languages: ['javascript', 'typescript'],
+            filename: 'js/monaco/[name].[contenthash].worker.js'
+        }),
         new CopyWebpackPlugin({
             patterns: [
+                {
+                    from: 'node_modules/monaco-editor/LICENSE',
+                    to: 'licenses/monaco-editor/LICENSE',
+                    toType: 'file'
+                },
+                {
+                    from: 'node_modules/monaco-editor/ThirdPartyNotices.txt',
+                    to: 'licenses/monaco-editor/ThirdPartyNotices.txt'
+                },
                 {
                     from: 'node_modules/scratch-blocks/media',
                     to: 'static/blocks-media/default'
@@ -171,6 +195,7 @@ module.exports = [
             'player': './src/playground/player.jsx',
             'fullscreen': './src/playground/fullscreen.jsx',
             'embed': './src/playground/embed.jsx',
+            'extension-code': './src/playground/extension-code.js',
             'addon-settings': './src/playground/addon-settings.jsx',
             'credits': './src/playground/credits/credits.jsx'
         },
@@ -243,6 +268,11 @@ module.exports = [
                 filename: 'embed.html',
                 title: `${DOCUMENT_APP_NAME}-嵌入作品`,
                 ...htmlWebpackPluginCommon
+            }),
+            new HtmlWebpackPlugin({
+                chunks: ['extension-code'],
+                template: 'src/playground/extension-code.ejs',
+                filename: 'extension-code.html'
             }),
             new HtmlWebpackPlugin({
                 chunks: ['addon-settings'],

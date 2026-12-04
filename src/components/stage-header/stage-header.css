@@ -27,6 +27,7 @@
 }
 
 .stage-menu-wrapper {
+    container-type: inline-size;
     display: flex;
     margin: auto;
     justify-content: space-between;

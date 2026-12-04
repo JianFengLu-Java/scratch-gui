@@ -9,6 +9,7 @@ import Box from '../box/box.jsx';
 import Button from '../button/button.jsx';
 import ToggleButtons from '../toggle-buttons/toggle-buttons.jsx';
 import Controls from '../../containers/controls.jsx';
+import PlanetUserExtensionNotice from '../planet-user-extension-notice/planet-user-extension-notice.jsx';
 import {getStageDimensions, getMinWidth} from '../../lib/screen-utils';
 import {STAGE_DISPLAY_SIZES, STAGE_SIZE_MODES} from '../../lib/layout-constants';
 
@@ -148,6 +149,7 @@ const StageHeaderComponent = function (props) {
                     style={{width: stageDimensions.width}}
                 >
                     <Controls vm={vm} />
+                    <PlanetUserExtensionNotice vm={vm} />
                     <div
                         className={styles.fullscreenButtonsRow}
                         key="fullscreen" // addons require the HTML element to be not be re-used by in-editor buttons
@@ -205,6 +207,7 @@ const StageHeaderComponent = function (props) {
                         vm={vm}
                         isSmall={(activePreset || stageSize) === STAGE_DISPLAY_SIZES.small}
                     />
+                    <PlanetUserExtensionNotice vm={vm} />
                     <div
                         className={styles.stageSizeRow}
                         key="editor" // addons require the HTML element to be not be re-used by in-editor buttons

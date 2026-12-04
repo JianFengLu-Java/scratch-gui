@@ -162,10 +162,8 @@ class CustomExtensionModal extends React.Component {
         });
     }
 
-    handleChangeText (e) {
-        this.setState({
-            text: e.target.value
-        });
+    handleChangeText (text) {
+        this.setState({text});
     }
 
     handleDragOver (e) {
@@ -211,6 +209,7 @@ class CustomExtensionModal extends React.Component {
         return (
             <CustomExtensionModalComponent
                 canLoadExtension={this.hasValidInput()}
+                isDark={this.props.isDark}
                 type={this.state.type}
                 onSwitchToFile={this.handleSwitchToFile}
                 onSwitchToURL={this.handleSwitchToURL}
@@ -235,6 +234,7 @@ class CustomExtensionModal extends React.Component {
 }
 
 CustomExtensionModal.propTypes = {
+    isDark: PropTypes.bool.isRequired,
     onClose: PropTypes.func,
     vm: PropTypes.shape({
         extensionManager: PropTypes.shape({
@@ -244,6 +244,7 @@ CustomExtensionModal.propTypes = {
 };
 
 const mapStateToProps = state => ({
+    isDark: state.scratchGui.theme.theme.isDark(),
     vm: state.scratchGui.vm
 });
 

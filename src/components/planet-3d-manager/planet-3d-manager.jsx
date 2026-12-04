@@ -1,21 +1,26 @@
 /* eslint-disable react/jsx-no-bind, react/jsx-no-literals */
 import React, {useCallback, useEffect, useRef, useState} from 'react';
 import PropTypes from 'prop-types';
-import {BoxIcon, CameraIcon, CopyIcon, FolderOpenIcon, FocusIcon, ImagePlusIcon,
+import {BoxIcon, CameraIcon, ChevronUpIcon, CopyIcon, FolderOpenIcon, FocusIcon, ImagePlusIcon,
     LightbulbIcon, MonitorIcon, PaintbrushIcon, PlusIcon, RefreshCwIcon, Trash2Icon} from 'lucide-react';
-import Modal from '../../containers/modal.jsx';
+import {EXTENSION_STATE_CHANGED, isExtensionEnabled} from '../../lib/planet-extension-management';
+import {PLANET_3D_EXTENSION_ID} from '../../lib/planet-project-platform';
+import {MANAGER_BLOCK_TYPE, MANAGER_OPEN_EVENT, MANAGER_REQUEST_EVENT} from '../../lib/planet-3d-extension';
+import Planet3DWorkspaceBlock from './planet-3d-workspace-block.jsx';
 import styles from './planet-3d-manager.css';
-export const MANAGER_OPEN_EVENT = 'PLANET_3D_MANAGER_OPEN';
+export {MANAGER_OPEN_EVENT};
 export const MANAGER_CHANGED_EVENT = 'PLANET_3D_MANAGER_CHANGED';
-const groups = [{
-    kind: 'scene',
+const panelId = 'planet-3d-manager-panel';
+const singletons = [{
+    id: 'scene',
     label: '场景',
     Icon: MonitorIcon
 }, {
-    kind: 'camera',
+    id: 'camera',
     label: '相机',
     Icon: CameraIcon
-}, {
+}];
+const groups = [{
     kind: 'model',
     label: '模型',
     Icon: BoxIcon
@@ -157,6 +162,12 @@ const options = (extension, method) => {
     }
 };
 const errorMessage = error => (error && error.message) || '操作失败，请重试。';
+const closeDisclosure = (ref, restoreFocus = false) => {
+    const disclosure = ref.current;
+    if (!disclosure || !disclosure.open) return;
+    disclosure.open = false;
+    if (restoreFocus) disclosure.firstElementChild.focus({preventScroll: true});
+};
 const NumericField = ({
     field,
     label,
@@ -224,25 +235,12 @@ VectorFields.propTypes = {
     axes: PropTypes.array,
     labels: PropTypes.array
 };
-const Thumbnail = ({
-    row,
-    src
-}) => {
-    const Icon = (groups.find(group => group.kind === row.kind) || groups[0]).Icon;
-    return src && row.exists ? (<img
-        src={src}
-        alt={`${row.name}的 3D 快照`}
-        draggable={false}
-    />) : (<Icon aria-hidden="true" />);
-};
-Thumbnail.propTypes = {
-    row: PropTypes.object.isRequired,
-    src: PropTypes.string
-};
-const ManagerDialog = ({
+const ManagerPanel = ({
+    active,
     controller,
-    runtime,
-    onClose
+    expanded,
+    onClose,
+    runtime
 }) => {
     const [rows, setRows] = useState([]);
     const [selectedId, setSelectedId] = useState('');
@@ -255,13 +253,11 @@ const ManagerDialog = ({
     const [busy, setBusy] = useState('');
     const [error, setError] = useState('');
     const [notice, setNotice] = useState('');
-    const [shape, setShape] = useState('box');
-    const [lightType, setLightType] = useState('point');
-    const [assetName, setAssetName] = useState('');
     const [assets, setAssets] = useState([]);
     const [environments, setEnvironments] = useState([]);
     const [legacyCount, setLegacyCount] = useState(0);
     const mounted = useRef(true);
+    const activeRef = useRef(active);
     const selected = useRef('');
     const rowsRef = useRef([]);
     const dirty = useRef(false);
@@ -269,6 +265,8 @@ const ManagerDialog = ({
     const selectionRevision = useRef(0);
     const snapshotVersion = useRef(0);
     const snapshotChain = useRef(Promise.resolve());
+    const addDisclosure = useRef(null);
+    const moreDisclosure = useRef(null);
     const extension = controller.extension;
     const selectController = useCallback(id => {
         const revision = ++selectionRevision.current;
@@ -307,13 +305,14 @@ const ManagerDialog = ({
             setEnvironments(options(controller.extension, 'environmentMenu'));
             const legacy = controller.extension && controller.extension.legacyRoleCount;
             setLegacyCount(typeof legacy === 'function' ? legacy.call(controller.extension) : 0);
+            if (!activeRef.current) return;
             const version = ++snapshotVersion.current;
             // Thumbnail capture may own one shared WebGL renderer. Serialize
             // requests and stop obsolete loops before capturing another row.
             snapshotChain.current = snapshotChain.current.catch(() => {}).then(async () => {
                 for (const row of next) {
                     if (!mounted.current || version !== snapshotVersion.current) return;
-                    if (!row.exists) continue;
+                    if (!row.exists || row.kind === 'scene' || row.kind === 'camera') continue;
                     try {
                         const src = await controller.snapshot(row.id);
                         if (!mounted.current || version !== snapshotVersion.current) return;
@@ -340,6 +339,18 @@ const ManagerDialog = ({
         }
     }, [controller, selectController]);
     useEffect(() => {
+        mounted.current = true;
+        return () => {
+            mounted.current = false;
+        };
+    }, []);
+    useEffect(() => {
+        activeRef.current = active;
+        if (!active) {
+            closeDisclosure(addDisclosure);
+            closeDisclosure(moreDisclosure);
+            return;
+        }
         let timer = null;
         const changed = () => {
             if (operation.current) return;
@@ -350,22 +361,21 @@ const ManagerDialog = ({
         runtime.on(MANAGER_CHANGED_EVENT, changed);
         runtime.on('PROJECT_STOP_ALL', changed);
         return () => {
-            mounted.current = false;
             snapshotVersion.current++;
             if (timer !== null) clearTimeout(timer);
             runtime.removeListener(MANAGER_CHANGED_EVENT, changed);
             runtime.removeListener('PROJECT_STOP_ALL', changed);
         };
-    }, [runtime, refresh]);
+    }, [active, runtime, refresh]);
     useEffect(() => {
         if (!selectedId) return;
-        let active = true;
+        let reading = true;
         const row = rowsRef.current.find(item => item.id === selectedId);
         setLoading(true);
         setError('');
         Promise.resolve().then(() => (row && row.exists ? controller.read(selectedId) : row))
             .then(value => {
-                if (!active || !mounted.current) return;
+                if (!reading || !mounted.current) return;
                 if (!value) throw new Error('此对象已不存在，请重新选择。');
                 setRecord(value);
                 setForm(draftFor(value));
@@ -373,24 +383,25 @@ const ManagerDialog = ({
                 setLoading(false);
             })
             .catch(failure => {
-                if (!active || !mounted.current) return;
+                if (!reading || !mounted.current) return;
                 setLoading(false);
                 setRecord(null);
                 setError(errorMessage(failure));
             });
         return () => {
-            active = false;
+            reading = false;
         };
     }, [controller, selectedId, readVersion]);
     const choose = id => {
         if (operation.current || id === selected.current) return;
+        closeDisclosure(moreDisclosure);
         selectController(id);
         selected.current = id;
         dirty.current = false;
         setSelectedId(id);
         setNotice('');
     };
-    const run = async (label, action) => {
+    const run = async (label, action, preserveDraft = false) => {
         if (operation.current) return;
         operation.current = true;
         setBusy(label);
@@ -403,7 +414,7 @@ const ManagerDialog = ({
             const result = await action();
             if (typeof result === 'string') preferred = result;
             if (mounted.current) {
-                dirty.current = false;
+                if (!preserveDraft) dirty.current = false;
                 setNotice(`${label}完成`);
             }
         } catch (failure) {
@@ -432,8 +443,24 @@ const ManagerDialog = ({
         while (names.includes(`${prefix}${index}`)) index++;
         return `${prefix}${index}`;
     };
-    const importFiles = method => run('导入资源', () => extension[method]());
+    const importFiles = method => run('导入资源', () => extension[method](), true);
     const createScene = () => run('创建场景', () => controller.createScene());
+    const runChoice = (disclosure, action) => () => {
+        closeDisclosure(disclosure, true);
+        action();
+    };
+    const addPrimitive = shape => run('创建基本体', () => controller.createPrimitive({
+        shape, color: '#379bd6', name: uniqueName('model', types[shape])
+    }));
+    const addLight = type => run('添加光源', () => controller.createLight({
+        type,
+        name: uniqueName('light', types[type]),
+        color: '#fff1d6',
+        intensity: ['point', 'spot'].includes(type) ? 100000 : 3
+    }));
+    const addAsset = assetName => run('从模型库创建', () => controller.createAsset({
+        assetName, name: uniqueName('model', assetName), size: 100
+    }));
     let patch = null;
     let invalid = '';
     if (record && form) {
@@ -454,6 +481,8 @@ const ManagerDialog = ({
         setNotice('已放弃未应用的更改');
     };
     const editable = record && (record.kind === 'model' || record.kind === 'light');
+    const selectedRecordExists = !loading && record && record.exists;
+    const importedModels = assets.filter(item => item.value);
     const numeric = (field, label, min, max) => (<NumericField
         field={field}
         label={label}
@@ -470,26 +499,17 @@ const ManagerDialog = ({
     />);
     const disabled = Boolean(busy);
     const feedbackError = error || (dirty.current && invalid);
-    const feedback = feedbackError || notice || (busy ? `${busy}…` : '更改会直接保存在当前作品中。');
+    const feedback = feedbackError || notice || (busy ? `${busy}…` : '');
     const renderInspector = () => {
         if (loading) {
-            return (<div
+            return (<p
                 className={styles.empty}
                 role="status"
-            >
-                <p>正在读取属性…</p>
-            </div>);
+            >读取中…</p>);
         }
-        if (!record || !form) {
-            return (<div className={styles.empty}>
-                <BoxIcon aria-hidden="true" />
-                <strong>选择一个 3D 对象</strong><p>在左侧选择场景、相机、模型或光照。</p>
-            </div>);
-        }
+        if (!record || !form) return null;
         if (!record.exists) {
             return (<div className={styles.empty}>
-                <MonitorIcon aria-hidden="true" />
-                <strong>尚未创建 3D 场景</strong><p>创建场景后即可配置镜头、模型和光照。</p>
                 <button
                     className={`${styles.button} ${styles.primary}`}
                     disabled={disabled}
@@ -498,69 +518,12 @@ const ManagerDialog = ({
             </div>);
         }
         return (<React.Fragment>
-            <div className={styles.summary}>
-                <div className={styles.summaryImage}>
-                    <Thumbnail
-                        row={record}
-                        src={images[selectedId]}
-                    />
-                </div>
-                <div className={styles.summaryCopy}>
-                    <h3>
-                        {record.name}
-                    </h3>
-                    <p>
-                        {types[record.type] || (groups.find(group => group.kind === record.kind) || groups[0]).label}
-                        {record.assetName ? ` · ${record.assetName}` : ''}
-                    </p>
-                    {imageErrors[selectedId] && (<p>缩略图暂不可用，可刷新重试。</p>)}
-                    <div className={styles.entityActions}>
-                        {record.kind === 'model' && (<React.Fragment>
-                            <button
-                                className={styles.button}
-                                disabled={disabled}
-                                onClick={() => run('聚焦物体', () => controller.focus(selectedId))}
-                            >
-                                <FocusIcon aria-hidden="true" />聚焦</button>
-                            <button
-                                className={styles.button}
-                                disabled={disabled}
-                                onClick={() => run('打开材质', () => {
-                                    const result = controller.openMaterial(selectedId);
-                                    onClose();
-                                    return result;
-                                })}
-                            >
-                                <PaintbrushIcon aria-hidden="true" />材质</button>
-                        </React.Fragment>)}
-                        {editable && (<React.Fragment>
-                            <button
-                                className={styles.button}
-                                disabled={disabled}
-                                onClick={() => run('复制对象', () => controller.duplicate(selectedId,
-                                    uniqueName(record.kind, `${record.name}副本`)))}
-                            >
-                                <CopyIcon aria-hidden="true" />复制</button>
-                            <button
-                                className={`${styles.button} ${styles.danger}`}
-                                disabled={disabled}
-                                onClick={() => run('删除对象', () => controller.delete(selectedId))}
-                            >
-                                <Trash2Icon aria-hidden="true" />删除</button>
-                        </React.Fragment>)}
-                        {record.kind === 'scene' && (<button
-                            className={styles.button}
-                            disabled={disabled}
-                            onClick={() => run('关闭场景', () => controller.closeScene())}
-                        >关闭场景</button>)}
-                    </div>
-                </div>
-            </div>
+            {imageErrors[selectedId] && <p className={styles.feedback}>缩略图不可用</p>}
             <form
                 className={styles.fields}
                 onSubmit={apply}
             >
-                <fieldset
+                {record.kind !== 'scene' && (<fieldset
                     className={styles.fieldset}
                     disabled={disabled}
                 >
@@ -582,7 +545,7 @@ const ManagerDialog = ({
                                 onChange={event => setField('visible', event.target.checked)}
                             />显示对象</label>
                     </div>)}
-                    {record.kind !== 'scene' && transform('position', '位置')}
+                    {transform('position', '位置')}
                     {record.kind === 'model' && (<React.Fragment>
                         {transform('rotation', '旋转（度）')}{transform('scale', '缩放')}
                     </React.Fragment>)}
@@ -612,7 +575,7 @@ const ManagerDialog = ({
                             {numeric('near', '近裁剪', 0.001)}{numeric('far', '远裁剪', 0.001)}
                         </div>
                     </React.Fragment>)}
-                </fieldset>
+                </fieldset>)}
                 {record.kind === 'light' && (<fieldset
                     className={styles.fieldset}
                     disabled={disabled}
@@ -693,70 +656,67 @@ const ManagerDialog = ({
                                 onChange={event => setField('environment.asBackground', event.target.checked)}
                             />同时作为背景</label>
                     </React.Fragment>)}
-                    <button
-                        className={styles.button}
-                        type="button"
-                        onClick={() => importFiles('importEnvironmentButton')}
+                </fieldset>)}
+                {record.kind === 'scene' && (<details className={styles.advancedDetails}>
+                    <summary className={styles.advancedSummary}>高级设置</summary>
+                    <fieldset
+                        className={styles.fieldset}
+                        disabled={disabled}
                     >
-                        <ImagePlusIcon aria-hidden="true" />导入本地 HDR</button>
-                </fieldset>)}
-                {record.kind === 'scene' && (<fieldset
-                    className={styles.fieldset}
-                    disabled={disabled}
-                >
-                    <legend>默认光照</legend>
-                    <div className={styles.row}>
-                        {numeric('lighting.ambient', '环境光强度', 0, 20)}
-                        {numeric('lighting.directional', '平行光强度', 0, 20)}
-                    </div>
-                    <VectorFields
-                        field="lighting.position"
-                        label="默认光源位置"
-                        value={form.lighting.position}
-                        onChange={setField}
-                    />
-                </fieldset>)}
-                {record.kind === 'scene' && (<fieldset
-                    className={styles.fieldset}
-                    disabled={disabled}
-                >
-                    <legend>渲染质量</legend>
-                    <div className={styles.row}>
-                        <label className={styles.field}>
-                            <span>质量</span>
-                            <select
-                                id="planet-3d-manager-rendering-quality"
-                                value={form.rendering.quality}
-                                onChange={event => setField('rendering.quality', event.target.value)}
-                            >
-                                <option value="fast">快速</option><option value="balanced">均衡</option>
-                                <option value="high">高质量</option>
-                            </select>
+                        <legend>默认光照</legend>
+                        <div className={styles.row}>
+                            {numeric('lighting.ambient', '环境光强度', 0, 20)}
+                            {numeric('lighting.directional', '平行光强度', 0, 20)}
+                        </div>
+                        <VectorFields
+                            field="lighting.position"
+                            label="默认光源位置"
+                            value={form.lighting.position}
+                            onChange={setField}
+                        />
+                    </fieldset>
+                    <fieldset
+                        className={styles.fieldset}
+                        disabled={disabled}
+                    >
+                        <legend>渲染质量</legend>
+                        <div className={styles.row}>
+                            <label className={styles.field}>
+                                <span>质量</span>
+                                <select
+                                    id="planet-3d-manager-rendering-quality"
+                                    value={form.rendering.quality}
+                                    onChange={event => setField('rendering.quality', event.target.value)}
+                                >
+                                    <option value="fast">快速</option><option value="balanced">均衡</option>
+                                    <option value="high">高质量</option>
+                                </select>
+                            </label>
+                            <label className={styles.field}>
+                                <span>色调映射</span>
+                                <select
+                                    id="planet-3d-manager-rendering-toneMapping"
+                                    value={form.rendering.toneMapping}
+                                    onChange={event => setField('rendering.toneMapping', event.target.value)}
+                                >
+                                    <option value="aces">电影色调（ACES）</option><option value="neutral">中性</option>
+                                    <option value="none">关闭</option>
+                                </select>
+                            </label>
+                            {numeric('rendering.resolutionScale', '分辨率倍数', 0.5, 2)}
+                            {numeric('rendering.exposure', '曝光', 0, 5)}
+                        </div>
+                        <label className={styles.checkbox}>
+                            <input
+                                id="planet-3d-manager-rendering-shadows"
+                                type="checkbox"
+                                checked={form.rendering.shadows}
+                                onChange={event => setField('rendering.shadows', event.target.checked)}
+                            />启用阴影
                         </label>
-                        <label className={styles.field}>
-                            <span>色调映射</span>
-                            <select
-                                id="planet-3d-manager-rendering-toneMapping"
-                                value={form.rendering.toneMapping}
-                                onChange={event => setField('rendering.toneMapping', event.target.value)}
-                            >
-                                <option value="aces">电影色调（ACES）</option><option value="neutral">中性</option>
-                                <option value="none">关闭</option>
-                            </select>
-                        </label>
-                        {numeric('rendering.resolutionScale', '分辨率倍数', 0.5, 2)}
-                        {numeric('rendering.exposure', '曝光', 0, 5)}
-                    </div>
-                    <label className={styles.checkbox}>
-                        <input
-                            id="planet-3d-manager-rendering-shadows"
-                            type="checkbox"
-                            checked={form.rendering.shadows}
-                            onChange={event => setField('rendering.shadows', event.target.checked)}
-                        />启用阴影
-                    </label>
-                </fieldset>)}
-                <div className={styles.formActions}>
+                    </fieldset>
+                </details>)}
+                {(dirty.current || busy === '应用更改') && (<div className={styles.formActions}>
                     <button
                         className={styles.button}
                         type="button"
@@ -770,240 +730,366 @@ const ManagerDialog = ({
                     >
                         {busy === '应用更改' ? '正在应用…' : '应用更改'}
                     </button>
-                </div>
+                </div>)}
             </form>
         </React.Fragment>);
     };
-    return (<Modal
-        id="planet3DManager"
-        className={styles.modal}
-        contentLabel="3D 创作管理器"
-        shouldCloseOnOverlayClick={false}
-        onRequestClose={onClose}
+    return (<div
+        className={styles.manager}
+        hidden={!expanded}
+        id={panelId}
     >
-        <div className={styles.manager}>
-            <div className={styles.toolbar}>
-                <div className={styles.toolGroup}>
-                    <select
-                        aria-label="基本体类型"
-                        value={shape}
-                        disabled={disabled}
-                        onChange={event => setShape(event.target.value)}
-                    >
-                        {['box', 'sphere', 'plane'].map(value => (<option
-                            key={value}
-                            value={value}
-                        >
-                            {types[value]}
-                        </option>))}
-                    </select>
-                    <button
-                        className={styles.button}
-                        disabled={disabled}
-                        onClick={() => run('创建基本体', () => controller.createPrimitive({
-                            shape,
-                            color: '#379bd6',
-                            name: uniqueName('model', types[shape])
-                        }))}
-                    >
-                        <PlusIcon aria-hidden="true" />创建基本体</button>
-                </div>
-                <button
-                    className={styles.button}
-                    disabled={disabled}
-                    onClick={() => importFiles('importLocalModel')}
+        <div className={styles.toolbar}>
+            <details
+                className={styles.actionDisclosure}
+                ref={addDisclosure}
+            >
+                <summary
+                    className={styles.actionSummary}
+                    onClick={() => closeDisclosure(moreDisclosure)}
                 >
-                    <FolderOpenIcon aria-hidden="true" />导入模型
-                </button>
-                <button
-                    className={styles.button}
-                    disabled={disabled}
-                    onClick={() => importFiles('importModelFolder')}
-                >
-                    文件夹
-                </button>
-                <div className={styles.toolGroup}>
-                    <select
-                        aria-label="光源类型"
-                        value={lightType}
-                        disabled={disabled}
-                        onChange={event => setLightType(event.target.value)}
-                    >
-                        {['ambient', 'hemisphere', 'directional', 'point', 'spot'].map(value => (<option
-                            key={value}
-                            value={value}
-                        >
-                            {types[value]}
-                        </option>))}
-                    </select>
-                    <button
-                        className={styles.button}
-                        disabled={disabled}
-                        onClick={() => run('添加光源', () => controller.createLight({
-                            type: lightType,
-                            name: uniqueName('light', types[lightType]),
-                            color: '#fff1d6',
-                            intensity: ['point', 'spot'].includes(lightType) ? 100000 : 3
-                        }))}
-                    >
-                        <PlusIcon aria-hidden="true" />添加灯</button>
-                </div>
-                <span className={styles.toolbarSpacer} />
-                <button
-                    className={`${styles.button} ${styles.iconButton}`}
-                    aria-label="刷新 3D 列表与缩略图"
-                    title="刷新列表与缩略图"
-                    disabled={disabled}
-                    onClick={() => refresh()}
-                >
-                    <RefreshCwIcon aria-hidden="true" />
-                </button>
-            </div>
-            <div className={styles.libraryBar}>
-                <label htmlFor="planet-3d-manager-asset">模型库</label>
-                <select
-                    id="planet-3d-manager-asset"
-                    value={assetName}
-                    disabled={disabled}
-                    onChange={event => setAssetName(event.target.value)}
-                >
-                    <option value="">选择已导入的模型</option>{assets.filter(item => item.value).map(item => (<option
-                        key={item.value}
-                        value={item.value}
-                    >
-                        {item.text}
-                    </option>))}
-                </select>
-                <button
-                    className={styles.button}
-                    disabled={disabled || !assetName}
-                    onClick={() => run('从模型库创建', () => controller.createAsset({
-                        assetName,
-                        name: uniqueName('model', assetName),
-                        size: 100
-                    }))}
-                >创建物体</button>
-            </div>
-            <div className={styles.body}>
-                <nav
-                    className={styles.sidebar}
-                    aria-label="3D 场景资源与对象"
-                >
-                    {groups.map(({
-                        kind,
-                        label,
-                        Icon
-                    }) => {
-                        const items = rows.filter(row => row.kind === kind);
-                        return (<section
-                            key={kind}
-                            className={styles.group}
-                            aria-label={label}
-                        >
-                            <h3 className={styles.groupTitle}>
-                                <Icon aria-hidden="true" />{label}
-                                <span className={styles.groupCount}>
-                                    {items.length}
-                                </span>
-                            </h3>
-                            {items.map(row => (<button
-                                key={row.id}
-                                className={`${styles.entity} ${row.id === selectedId ? styles.selected : ''}`}
-                                aria-pressed={row.id === selectedId}
-                                aria-label={`${label}：${row.name}`}
+                    <PlusIcon aria-hidden="true" />添加资源
+                </summary>
+                <div className={styles.actionContent}>
+                    <div className={styles.actionGroup}>
+                        <span>基本体</span>
+                        <div className={styles.actionChoices}>
+                            {['box', 'sphere', 'plane'].map(shape => (<button
+                                key={shape}
+                                className={styles.button}
                                 disabled={disabled}
-                                onClick={() => choose(row.id)}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => addPrimitive(shape))}
+                            >{types[shape]}</button>))}
+                        </div>
+                    </div>
+                    <div className={styles.actionGroup}>
+                        <span>光源</span>
+                        <div className={styles.actionChoices}>
+                            {['ambient', 'hemisphere', 'directional', 'point', 'spot'].map(type => (<button
+                                key={type}
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => addLight(type))}
+                            >{types[type]}</button>))}
+                        </div>
+                    </div>
+                    <div className={styles.actionGroup}>
+                        <span>导入</span>
+                        <div className={styles.actionChoices}>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => importFiles('importLocalModel'))}
                             >
-                                <span className={styles.thumbnail}>
-                                    <Thumbnail
-                                        row={row}
-                                        src={images[row.id]}
-                                    />
-                                </span>
-                                <span className={styles.entityCopy}>
-                                    <span className={styles.entityName}>
-                                        {row.name}
-                                    </span>
-                                    <span className={styles.entityDetail}>
-                                        {row.exists ? `${types[row.type] || label}${row.visible === false ?
-                                            ' · 已隐藏' : ''}` : '尚未创建'}
-                                    </span>
-                                </span>
-                            </button>))}
-                            {!items.length && (<p className={styles.groupEmpty}>
-                                {kind === 'model' ? '暂无模型，可创建基本体或导入。' : '暂无光源，可在顶部添加。'}
-                            </p>)}
-                        </section>);
-                    })}
-                </nav>
-                <section
-                    className={styles.inspector}
-                    aria-label="3D 属性检查器"
-                    aria-busy={loading || disabled}
+                                <FolderOpenIcon aria-hidden="true" />导入模型
+                            </button>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => importFiles('importModelFolder'))}
+                            >导入文件夹</button>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => importFiles('importEnvironmentButton'))}
+                            >
+                                <ImagePlusIcon aria-hidden="true" />导入 HDR
+                            </button>
+                        </div>
+                    </div>
+                    {importedModels.length > 0 && (<div className={styles.actionGroup}>
+                        <span>模型库</span>
+                        <div className={styles.actionChoices}>
+                            {importedModels.map(item => (<button
+                                key={item.value}
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(addDisclosure, () => addAsset(item.value))}
+                            >{item.text}</button>))}
+                        </div>
+                    </div>)}
+                </div>
+            </details>
+            <details
+                className={styles.actionDisclosure}
+                ref={moreDisclosure}
+            >
+                <summary
+                    className={styles.actionSummary}
+                    onClick={() => closeDisclosure(addDisclosure)}
                 >
-                    {renderInspector()}
-                </section>
-            </div>
-            {legacyCount > 0 && (<div className={styles.legacyRow}>
-                <button
-                    className={styles.button}
-                    disabled={disabled}
-                    onClick={() => run('清理旧占位角色', () => extension.cleanupLegacyRoles())}
-                >{`清理旧占位角色 (${legacyCount})`}</button>
-                <p className={styles.hint}>仅移除旧插件生成的空白角色</p>
-            </div>)}
-            <div className={styles.footer}>
-                <p
-                    className={`${styles.feedback} ${feedbackError ? styles.error : ''}`}
-                    role={feedbackError ? 'alert' : 'status'}
-                >
-                    {feedback}
-                </p>
-                <button
-                    className={styles.button}
-                    onClick={onClose}
-                >关闭</button>
-            </div>
+                    更多
+                </summary>
+                <div className={styles.actionContent}>
+                    <div className={styles.actionChoices}>
+                        {selectedRecordExists && record.kind === 'model' && (<React.Fragment>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(moreDisclosure,
+                                    () => run('聚焦物体', () => controller.focus(selectedId)))}
+                            >
+                                <FocusIcon aria-hidden="true" />聚焦</button>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(moreDisclosure,
+                                    () => run('打开材质', () => controller.openMaterial(selectedId)))}
+                            >
+                                <PaintbrushIcon aria-hidden="true" />材质</button>
+                        </React.Fragment>)}
+                        {selectedRecordExists && editable && (<React.Fragment>
+                            <button
+                                className={styles.button}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(moreDisclosure, () => run('复制对象', () =>
+                                    controller.duplicate(selectedId, uniqueName(record.kind, `${record.name}副本`))))}
+                            >
+                                <CopyIcon aria-hidden="true" />复制</button>
+                            <button
+                                className={`${styles.button} ${styles.danger}`}
+                                disabled={disabled}
+                                type="button"
+                                onClick={runChoice(moreDisclosure,
+                                    () => run('删除对象', () => controller.delete(selectedId)))}
+                            >
+                                <Trash2Icon aria-hidden="true" />删除</button>
+                        </React.Fragment>)}
+                        {selectedRecordExists && record.kind === 'scene' && (<button
+                            className={styles.button}
+                            disabled={disabled}
+                            type="button"
+                            onClick={runChoice(moreDisclosure, () => run('关闭场景', () => controller.closeScene()))}
+                        >关闭场景</button>)}
+                        <button
+                            aria-label="刷新 3D 列表与缩略图"
+                            className={styles.button}
+                            disabled={disabled}
+                            type="button"
+                            onClick={runChoice(moreDisclosure, () => refresh())}
+                        >
+                            <RefreshCwIcon aria-hidden="true" />刷新
+                        </button>
+                        {legacyCount > 0 && (<button
+                            className={styles.button}
+                            disabled={disabled}
+                            title="仅移除旧插件生成的空白角色"
+                            type="button"
+                            onClick={runChoice(moreDisclosure,
+                                () => run('清理旧占位角色', () => extension.cleanupLegacyRoles()))}
+                        >{`清理旧占位角色 (${legacyCount})`}</button>)}
+                    </div>
+                </div>
+            </details>
+            <button
+                aria-label="收起 3D 资源管理器"
+                className={`${styles.button} ${styles.iconButton} ${styles.closeButton}`}
+                title="收起 3D 资源管理器"
+                type="button"
+                onClick={onClose}
+            >
+                <ChevronUpIcon aria-hidden="true" />
+            </button>
         </div>
-    </Modal>);
+        <div className={styles.body}>
+            <nav
+                className={styles.sidebar}
+                aria-label="3D 资源"
+            >
+                <div className={styles.singletonItems}>
+                    {singletons.map(({id, label, Icon}) => (<button
+                        key={id}
+                        className={`${styles.entity} ${id === selectedId ? styles.selected : ''}`}
+                        aria-label={label}
+                        aria-pressed={id === selectedId}
+                        disabled={disabled || !rows.some(row => row.id === id)}
+                        type="button"
+                        onClick={() => choose(id)}
+                    >
+                        <Icon aria-hidden="true" />
+                        {label}
+                    </button>))}
+                </div>
+                {groups.map(({
+                    kind,
+                    label,
+                    Icon
+                }) => {
+                    const items = rows.filter(row => row.kind === kind);
+                    if (!items.length) return null;
+                    return (<section
+                        key={kind}
+                        className={styles.group}
+                        aria-label={label}
+                    >
+                        <h3 className={styles.groupTitle}>
+                            {label}
+                        </h3>
+                        {items.map(row => (<button
+                            key={row.id}
+                            className={`${styles.entity} ${row.id === selectedId ? styles.selected : ''}`}
+                            aria-pressed={row.id === selectedId}
+                            aria-label={`${label}：${row.name}${row.visible === false ? '，已隐藏' : ''}`}
+                            disabled={disabled}
+                            type="button"
+                            onClick={() => choose(row.id)}
+                        >
+                            <span className={styles.thumbnail}>
+                                {images[row.id] && !imageErrors[row.id] ? (<img
+                                    alt=""
+                                    draggable={false}
+                                    src={images[row.id]}
+                                />) : <Icon aria-hidden="true" />}
+                            </span>
+                            <span
+                                className={styles.entityName}
+                                title={row.name}
+                            >{row.name}</span>
+                            {row.visible === false && <span className={styles.entityStatus}>已隐藏</span>}
+                        </button>))}
+                    </section>);
+                })}
+            </nav>
+            <section
+                className={styles.inspector}
+                aria-label="3D 属性检查器"
+                aria-busy={loading || disabled}
+            >
+                {renderInspector()}
+            </section>
+        </div>
+        {feedback && (<div className={styles.footer}>
+            <p
+                className={`${styles.feedback} ${feedbackError ? styles.error : ''}`}
+                role={feedbackError ? 'alert' : 'status'}
+            >
+                {feedback}
+            </p>
+        </div>)}
+    </div>);
 };
-ManagerDialog.propTypes = {
+ManagerPanel.propTypes = {
+    active: PropTypes.bool.isRequired,
     controller: PropTypes.object.isRequired,
-    runtime: PropTypes.object.isRequired,
-    onClose: PropTypes.func.isRequired
+    expanded: PropTypes.bool.isRequired,
+    onClose: PropTypes.func.isRequired,
+    runtime: PropTypes.object.isRequired
 };
 export const Planet3DManager = ({
-    vm
+    visible,
+    vm,
+    workspace
 }) => {
     const [context, setContext] = useState(null);
+    const [anchor, setAnchor] = useState(null);
     const sequence = useRef(0);
-    const close = useCallback(() => setContext(null), []);
+    const intent = useRef(null);
+    const close = useCallback(() => {
+        intent.current = null;
+        setAnchor(null);
+    }, []);
+    const closeAndFocus = () => {
+        const root = anchor && anchor.getSvgRoot();
+        close();
+        if (root && root.isConnected) root.focus({preventScroll: true});
+    };
     useEffect(() => {
-        const open = controller => {
-            if (controller && typeof controller.list === 'function' && typeof controller.read === 'function') {
-                setContext({
-                    controller,
-                    id: ++sequence.current
-                });
-            }
+        const reset = () => {
+            close();
+            setContext(null);
         };
+        const extensionStateChanged = () => {
+            if (!isExtensionEnabled(vm, PLANET_3D_EXTENSION_ID)) reset();
+        };
+        const workspaceEvent = event => {
+            const request = intent.current;
+            if (event.type === 'delete' && request &&
+                workspace.getBlockById(request.block.id) !== request.block) close();
+            if (!visible || event.element !== 'click' || !event.blockId) return;
+            const block = workspace.getBlockById(event.blockId);
+            if (!block || block.type !== MANAGER_BLOCK_TYPE) return;
+            close();
+            if (request && request.block === block) return;
+            const token = {};
+            intent.current = {block, token};
+            vm.runtime.emit(MANAGER_REQUEST_EVENT, token);
+        };
+        const open = (controller, token) => {
+            const request = intent.current;
+            if (!request || token !== request.token || workspace.getBlockById(request.block.id) !== request.block ||
+                !controller || typeof controller.list !== 'function' || typeof controller.read !== 'function') return;
+            const id = ++sequence.current;
+            setContext(previous => (previous && previous.controller === controller ? previous : {controller, id}));
+            setAnchor(request.block);
+        };
+        workspace.addChangeListener(workspaceEvent);
+        vm.on('workspaceUpdate', close);
+        vm.on(EXTENSION_STATE_CHANGED, extensionStateChanged);
         vm.runtime.on(MANAGER_OPEN_EVENT, open);
-        vm.runtime.on('PROJECT_LOADED', close);
-        vm.runtime.on('RUNTIME_DISPOSED', close);
+        vm.runtime.on('PROJECT_LOADED', reset);
+        vm.runtime.on('RUNTIME_DISPOSED', reset);
         return () => {
+            workspace.removeChangeListener(workspaceEvent);
+            vm.removeListener('workspaceUpdate', close);
+            vm.removeListener(EXTENSION_STATE_CHANGED, extensionStateChanged);
             vm.runtime.removeListener(MANAGER_OPEN_EVENT, open);
-            vm.runtime.removeListener('PROJECT_LOADED', close);
-            vm.runtime.removeListener('RUNTIME_DISPOSED', close);
+            vm.runtime.removeListener('PROJECT_LOADED', reset);
+            vm.runtime.removeListener('RUNTIME_DISPOSED', reset);
         };
-    }, [vm, close]);
-    return context ? (<ManagerDialog
-        key={context.id}
-        controller={context.controller}
-        runtime={vm.runtime}
-        onClose={close}
-    />) : null;
+    }, [close, visible, vm, workspace]);
+    useEffect(() => {
+        if (!anchor) return;
+        const root = anchor.getSvgRoot();
+        if (!root) return;
+        root.setAttribute('aria-expanded', 'true');
+        root.setAttribute('aria-controls', panelId);
+        return () => {
+            root.setAttribute('aria-expanded', 'false');
+            root.removeAttribute('aria-controls');
+        };
+    }, [anchor]);
+    if (!context) return null;
+    const handleKeyDown = event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || !anchor) return;
+        event.stopPropagation();
+        closeAndFocus();
+    };
+    return (<Planet3DWorkspaceBlock
+        anchor={anchor}
+        visible={visible}
+        workspace={workspace}
+        onEscape={handleKeyDown}
+    >
+        <aside
+            aria-label="3D 资源管理器"
+            className={styles.resourceBlock}
+        >
+            <ManagerPanel
+                key={context.id}
+                active={Boolean(anchor && visible)}
+                controller={context.controller}
+                expanded={Boolean(anchor)}
+                runtime={vm.runtime}
+                onClose={closeAndFocus}
+            />
+        </aside>
+    </Planet3DWorkspaceBlock>);
 };
 Planet3DManager.propTypes = {
-    vm: PropTypes.object.isRequired
+    visible: PropTypes.bool,
+    vm: PropTypes.object.isRequired,
+    workspace: PropTypes.object.isRequired
+};
+Planet3DManager.defaultProps = {
+    visible: true
 };
 export default Planet3DManager;

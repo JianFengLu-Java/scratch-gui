@@ -51,12 +51,13 @@ import InvalidEmbed from '../components/tw-invalid-embed/invalid-embed.jsx';
 import CrashMessage from '../components/crash-message/crash-message.jsx';
 import AddonSettingsModal from '../components/tw-addon-settings-modal/addon-settings-modal.jsx';
 import {APP_NAME, DOCUMENT_APP_NAME} from '../lib/brand.js';
+import {isExtensionPreview} from '../lib/planet-extension-preview-mode';
 
 import styles from './interface.css';
 
 const sourceReviewEntry = /(?:^|\/)review-editor(?:\/|\.html|$)/.test(location.pathname);
 const assignmentEntry = new URLSearchParams(location.search).get('assignment') === '1';
-const isInvalidEmbed = window.parent !== window && !sourceReviewEntry && !assignmentEntry;
+const isInvalidEmbed = window.parent !== window && !sourceReviewEntry && !assignmentEntry && !isExtensionPreview;
 
 const WrappedMenuBar = compose(
     SBFileUploaderHOC,
@@ -75,7 +76,7 @@ if (AddonChannels.changeChannel) {
     });
 }
 
-if (!sourceReviewEntry && !assignmentEntry) runAddons();
+if (!sourceReviewEntry && !assignmentEntry && !isExtensionPreview) runAddons();
 
 const Footer = () => (
     <footer className={styles.footer}>
@@ -192,7 +193,7 @@ class Interface extends React.Component {
     }
     componentDidUpdate (prevProps) {
         if (prevProps.isLoading && !this.props.isLoading) {
-            if (!this.props.readOnly && !assignmentEntry) loadServiceWorker();
+            if (!this.props.readOnly && !assignmentEntry && !isExtensionPreview) loadServiceWorker();
         }
     }
     handleUpdateProjectTitle (title, isDefault) {
@@ -265,7 +266,7 @@ class Interface extends React.Component {
                         onReload={this.handleReload}
                     />
                 )}
-                <TWWindchimeSubmitter />
+                {!isExtensionPreview && <TWWindchimeSubmitter />}
                 {isHomepage ? (
                     <div className={styles.menu}>
                         <WrappedMenuBar

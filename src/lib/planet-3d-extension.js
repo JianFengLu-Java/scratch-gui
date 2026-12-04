@@ -12,6 +12,10 @@ import {readState, saveState, hasStored3DState} from './planet-3d-project-state'
 import {legacyPlaceholders} from './planet-3d-legacy-roles';
 
 export {PLANET_3D_EXTENSION_ID, planet3DIcon};
+const managerOpcode = 'resourceManager';
+export const MANAGER_BLOCK_TYPE = `${PLANET_3D_EXTENSION_ID}_${managerOpcode}`;
+export const MANAGER_REQUEST_EVENT = 'PLANET_3D_MANAGER_REQUEST';
+export const MANAGER_OPEN_EVENT = 'PLANET_3D_MANAGER_OPEN';
 const installed = new WeakSet();
 const loadSceneModule = () => import(/* webpackChunkName: "planet-3d" */ './planet-3d-scene');
 const loadModelModule = () => import(/* webpackChunkName: "planet-3d-models" */ './planet-3d-model-loader');
@@ -106,6 +110,7 @@ export class Planet3DExtension {
         };
         runtime.on('PROJECT_LOADED', projectReset);
         runtime.on('RUNTIME_DISPOSED', this.reset);
+        runtime.on(MANAGER_REQUEST_EVENT, token => this.openManager(token));
     }
 
     managerTools () {
@@ -163,15 +168,21 @@ export class Planet3DExtension {
         return pending;
     }
 
-    async openManager () {
+    async openManager (token = null) {
         const generation = this.generation;
         try {
             await this.restoreManagerState();
             const manager = await this.managerTools();
-            if (generation === this.generation) this.runtime.emit('PLANET_3D_MANAGER_OPEN', manager);
+            if (generation !== this.generation) return;
+            if (token === null) this.runtime.emit(MANAGER_OPEN_EVENT, manager);
+            else this.runtime.emit(MANAGER_OPEN_EVENT, manager, token);
         } catch (error) {
             if (generation === this.generation) this.lastResult = error.message || '3D 管理器暂不可用';
         }
+    }
+
+    resourceManager () {
+        // The Blockly editor handles clicks; running a project has no editor-side effects.
     }
 
     legacyRoleCount () {
@@ -201,12 +212,11 @@ export class Planet3DExtension {
             blockIconURI: planet3DIcon,
             blocks: [
                 {blockType: BlockType.LABEL, text: '3D 场景'},
-                {blockType: BlockType.BUTTON, text: '打开 3D 对象管理器…', func: 'openManager'},
                 {opcode: 'createScene', blockType: BlockType.COMMAND, text: '创建 3D 场景'},
                 {opcode: 'clearScene', blockType: BlockType.COMMAND, text: '删除所有 3D 物体'},
                 {opcode: 'closeScene', blockType: BlockType.COMMAND, text: '关闭 3D 场景'},
                 {blockType: BlockType.LABEL, text: '3D 模型'},
-                {blockType: BlockType.BUTTON, text: '打开 3D 对象管理器…', func: 'openManager'},
+                {opcode: managerOpcode, blockType: BlockType.COMMAND, text: '打开 3D 资源管理器', isTerminal: true},
                 {opcode: 'createObject',
                     blockType: BlockType.COMMAND,
                     text: '创建 3D [SHAPE] 名称 [NAME] 颜色 [COLOR]',
@@ -292,7 +302,6 @@ export class Planet3DExtension {
                     }},
                 '---',
                 {blockType: BlockType.LABEL, text: '3D 镜头'},
-                {blockType: BlockType.BUTTON, text: '打开 3D 对象管理器…', func: 'openManager'},
                 {opcode: 'setCamera',
                     blockType: BlockType.COMMAND,
                     text: '将 3D 相机移到 x [X] y [Y] z [Z]',

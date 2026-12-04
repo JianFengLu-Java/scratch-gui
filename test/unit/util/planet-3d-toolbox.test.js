@@ -1,7 +1,7 @@
 jest.mock('scratch-render-fonts', () => () => ({}), {virtual: true});
 import {load} from 'cheerio';
 import VM from 'scratch-vm/src/virtual-machine';
-import {Planet3DExtension} from '../../../src/lib/planet-3d-extension';
+import {MANAGER_BLOCK_TYPE, Planet3DExtension} from '../../../src/lib/planet-3d-extension';
 import splitCategories from '../../../src/lib/planet-3d-toolbox';
 import makeToolboxXML from '../../../src/lib/make-toolbox-xml';
 
@@ -24,6 +24,9 @@ test('the native toolbox splits one 3D extension into camera, model and scene ca
     const camera = parse(categories[0].xml);
     const models = parse(categories[1].xml);
     const scene = parse(categories[2].xml);
+    expect(root(`block[type="${MANAGER_BLOCK_TYPE}"]`)).toHaveLength(1);
+    expect(models(`category > block[type="${MANAGER_BLOCK_TYPE}"]`)).toHaveLength(1);
+    expect(root('button[callbackData="planet3d_openManager"]')).toHaveLength(0);
     expect(camera('block[type="planet3d_setMouseControl"]')).toHaveLength(1);
     expect(models('block[type="planet3d_createObject"]')).toHaveLength(1);
     expect(models('block[type="planet3d_setMaterialNumber"]')).toHaveLength(1);

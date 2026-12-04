@@ -1,0 +1,109 @@
+.panel {
+    display: grid;
+    align-content: start;
+    gap: .5rem;
+    width: 100%;
+    min-width: 0;
+    color: var(--tw-dialog-foreground);
+    font-size: .875rem;
+}
+
+.panel p {
+    margin: .5rem 0;
+}
+
+.panel [role="alert"] {
+    color: var(--tw-dialog-destructive);
+}
+
+.controls,
+.release-header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: .5rem;
+}
+
+.release-header {
+    justify-content: space-between;
+}
+
+.release-header h3 {
+    margin: 0;
+    min-width: 0;
+    overflow-wrap: anywhere;
+    font-size: 1em;
+}
+
+.release {
+    display: grid;
+    gap: .5rem;
+    padding: .75rem;
+    border: 1px solid var(--tw-dialog-border);
+    border-radius: .375rem;
+}
+
+.version {
+    font-variant-numeric: tabular-nums;
+}
+
+.status,
+.panel button {
+    padding: .25rem .5rem;
+    border: 1px solid var(--tw-dialog-border);
+    border-radius: .375rem;
+    background: var(--tw-dialog-background);
+    color: inherit;
+}
+
+.status[data-security-unavailable="true"] {
+    color: var(--tw-dialog-destructive);
+}
+
+.panel button {
+    min-height: 2rem;
+    font: inherit;
+    cursor: pointer;
+}
+
+.panel button[aria-pressed="true"],
+.panel button:hover:not(:disabled) {
+    background: var(--tw-dialog-muted);
+}
+
+.panel button[aria-pressed="true"] {
+    font-weight: 600;
+}
+
+.panel button:disabled {
+    cursor: default;
+    opacity: .6;
+}
+
+.details {
+    flex: 1 1 10rem;
+    min-width: 0;
+}
+
+.details summary {
+    width: fit-content;
+    cursor: pointer;
+}
+
+.details dl {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: .25rem .5rem;
+    margin: .5rem 0 0;
+}
+
+.details dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+}
+
+@media (pointer: coarse) {
+    .panel button {
+        min-height: 44px;
+    }
+}

@@ -7,6 +7,8 @@ import SecurityManagerModal from '../components/tw-security-manager-modal/securi
 import SecurityModals from '../lib/tw-security-manager-constants';
 import {getPersistedUnsandboxed, setPersistedUnsandboxed} from '../lib/tw-persisted-unsandboxed.js';
 import {isMirroredExtensionURL, rewriteExtensionURL} from '../lib/planet-extension-mirror';
+import {getUserExtensionReference, isUserExtensionAssetURL} from '../lib/planet-user-extension-assets';
+import {hasUserExtensionRuntime} from '../lib/planet-user-extensions';
 
 /* eslint-disable require-atomic-updates */
 
@@ -16,7 +18,7 @@ import {isMirroredExtensionURL, rewriteExtensionURL} from '../lib/planet-extensi
 const extensionsTrustedByUser = new Set();
 
 const manuallyTrustExtension = url => {
-    extensionsTrustedByUser.add(url);
+    if (!isUserExtensionAssetURL(url)) extensionsTrustedByUser.add(url);
 };
 
 /**
@@ -24,7 +26,7 @@ const manuallyTrustExtension = url => {
  * @param {string} url URL as a string.
  * @returns {boolean} True if the extension can is trusted
  */
-const isTrustedExtension = url => (
+const isTrustedExtension = url => typeof url === 'string' && !isUserExtensionAssetURL(url) && (
     // Always trust our official extension repostiory.
     url.startsWith('https://extensions.turbowarp.org/') ||
     isMirroredExtensionURL(url) ||
@@ -183,6 +185,7 @@ class TWSecurityManagerComponent extends React.Component {
     }
 
     rewriteExtensionURL (url) {
+        if (isUserExtensionAssetURL(url)) throw new Error('用户扩展须通过隔离运行器加载');
         return rewriteExtensionURL(url);
     }
 
@@ -272,6 +275,9 @@ class TWSecurityManagerComponent extends React.Component {
      * @returns {Promise<boolean>} Whether the extension can be loaded
      */
     async canLoadExtensionFromProject (url) {
+        if (isUserExtensionAssetURL(url)) {
+            return hasUserExtensionRuntime(this.props.vm) && Boolean(getUserExtensionReference(url));
+        }
         if (isTrustedExtension(url)) {
             log.info(`Loading extension ${url} automatically`);
             return true;

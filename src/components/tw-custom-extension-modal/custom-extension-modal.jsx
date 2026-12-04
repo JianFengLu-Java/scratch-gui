@@ -1,9 +1,11 @@
+import classNames from 'classnames';
 import {defineMessages, FormattedMessage, intlShape, injectIntl} from 'react-intl';
 import DockPanel from '../editor-dock/dock-panel.jsx';
 import PropTypes from 'prop-types';
 import React from 'react';
 import Box from '../box/box.jsx';
 import Modal from '../../containers/modal.jsx';
+import ExtensionCodeEditor from './extension-code-editor.jsx';
 import FileInput from './file-input.jsx';
 import styles from './custom-extension-modal.css';
 import FancyCheckbox from '../tw-fancy-checkbox/checkbox.jsx';
@@ -21,7 +23,7 @@ const CustomExtensionModal = props => {
     const title = props.intl.formatMessage(messages.title);
     const content = (
         <Box
-            className={styles.body}
+            className={classNames(styles.body, {[styles.codeBody]: props.type === 'text'})}
             onDragOver={props.onDragOver}
             onDragLeave={props.onDragLeave}
             onDrop={props.onDrop}
@@ -62,12 +64,7 @@ const CustomExtensionModal = props => {
                     onClick={props.onSwitchToText}
                     type="button"
                 >
-                    <FormattedMessage
-                        defaultMessage="Text"
-                        // eslint-disable-next-line max-len
-                        description="Button to choose to load an extension from a text input. Not much space, so keep this short."
-                        id="tw.customExtensionModal.text"
-                    />
+                    {'JavaScript'}
                 </button>
             </div>
 
@@ -106,23 +103,12 @@ const CustomExtensionModal = props => {
                     />
                 </React.Fragment>
             ) : (
-                <React.Fragment key={props.type}>
-                    <p>
-                        <FormattedMessage
-                            defaultMessage="Paste the extension's JavaScript source code:"
-                            description="Label that appears when loading a custom extension from a text input"
-                            id="tw.customExtensionModal.promptText"
-                        />
-                    </p>
-                    <textarea
-                        className={styles.textCodeInput}
-                        placeholder={'class Extension {\n  // ...\n}\nScratch.extensions.register(new Extension());'}
-                        value={props.text}
-                        onChange={props.onChangeText}
-                        autoFocus
-                        spellCheck={false}
-                    />
-                </React.Fragment>
+                <ExtensionCodeEditor
+                    isDark={props.isDark}
+                    label="JavaScript"
+                    value={props.text}
+                    onChange={props.onChangeText}
+                />
             )}
 
             {props.onChangeUnsandboxed ? (
@@ -211,7 +197,7 @@ const CustomExtensionModal = props => {
     }
     return (
         <Modal
-            className={styles.modalContent}
+            className={classNames(styles.modalContent, {[styles.codeModalContent]: props.type === 'text'})}
             contentLabel={title}
             illustration="extensions"
             id="customExtensionModal"
@@ -224,6 +210,7 @@ const CustomExtensionModal = props => {
 
 CustomExtensionModal.propTypes = {
     intl: intlShape,
+    isDark: PropTypes.bool.isRequired,
     canLoadExtension: PropTypes.bool.isRequired,
     type: PropTypes.oneOf(['url', 'file', 'text']).isRequired,
     onSwitchToFile: PropTypes.func.isRequired,

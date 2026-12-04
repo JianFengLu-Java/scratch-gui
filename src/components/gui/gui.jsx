@@ -58,6 +58,7 @@ import {getMinWidth, getStageDimensions, resolveStageSize} from '../../lib/scree
 import {setStageDisplayWidth} from '../../reducers/stage-size';
 import lockMobileEditorViewport from '../../lib/mobile-editor-viewport';
 import {Theme} from '../../lib/themes';
+import {isExtensionPreview} from '../../lib/planet-extension-preview-mode';
 
 import {isRendererSupported, isBrowserSupported} from '../../lib/tw-environment-support-prober';
 
@@ -290,10 +291,10 @@ const GUIComponent = props => {
         const alwaysEnabledModals = (
             <React.Fragment>
                 <TWSecurityManager securityManager={securityManager} />
-                <TWRestorePointManager />
+                {!isExtensionPreview && <TWRestorePointManager />}
                 {usernameModalVisible && <TWUsernameModal />}
                 {settingsModalVisible && <TWSettingsModal />}
-                {customExtensionModalVisible && <TWCustomExtensionModal />}
+                {customExtensionModalVisible && !isExtensionPreview && <TWCustomExtensionModal />}
                 {fontsModalVisible && <TWFontsModal />}
                 {unknownPlatformModalVisible && <TWUnknownPlatformModal />}
                 {invalidProjectModalVisible && <TWInvalidProjectModal />}
@@ -409,7 +410,7 @@ const GUIComponent = props => {
                                 onSelect={onActivateTab}
                             >
                                 <div className={styles.editorHeader} data-editor-rail>
-                                    <EditorBrand />
+                                    {!isExtensionPreview && <EditorBrand />}
                                     <TabList
                                         className={tabClassNames.tabList}
                                         data-slot="morphing-tabs"
@@ -483,7 +484,7 @@ const GUIComponent = props => {
                                         </Tab>
                                         <MorphingTabSurface />
                                     </TabList>
-                                    <MenuBar
+                                    {!isExtensionPreview && <MenuBar
                                         guideShowsCommands={guideView === 'commands'}
                                         accountNavOpen={accountNavOpen}
                                         authorId={authorId}
@@ -522,7 +523,7 @@ const GUIComponent = props => {
                                         onShare={onShare}
                                         onStartSelectingFileUpload={onStartSelectingFileUpload}
                                         onToggleLoginOpen={onToggleLoginOpen}
-                                    />
+                                    />}
                                 </div>
                                 <Box className={classNames(styles.editorContent, {
                                     [styles.assetWorkspace]: !guideShowsWorkspace && !readOnly && (costumesTabVisible || soundsTabVisible)
@@ -573,7 +574,7 @@ const GUIComponent = props => {
                                     {backpackVisible ? (
                                         <Backpack host={backpackHost} />
                                     ) : null}
-                                    {!isPlayerOnly && !readOnly && (
+                                    {!isPlayerOnly && !readOnly && !isExtensionPreview && (
                                         <EditorDock
                                             extensionLibraryVisible={extensionLibraryVisible || customExtensionModalVisible}
                                             hasBackpack={backpackVisible && Boolean(backpackHost)}
@@ -633,10 +634,11 @@ const GUIComponent = props => {
                     </Box>
                 </Box>
                 <DragLayer />
-                {!readOnly && !assignmentEntry && <PlanetAiAssistant vm={vm} />}
-                {!isPlayerOnly && !readOnly && !assignmentEntry && <PlanetProjectChat />}
-                {!isPlayerOnly && !readOnly && !assignmentEntry && <PlanetCollaborationInvite />}
-                {!isPlayerOnly && !readOnly && !assignmentEntry && <PlanetCollaborationPermissions />}
+                {!readOnly && !assignmentEntry && !isExtensionPreview && <PlanetAiAssistant vm={vm} />}
+                {!isPlayerOnly && !readOnly && !assignmentEntry && !isExtensionPreview && <PlanetProjectChat />}
+                {!isPlayerOnly && !readOnly && !assignmentEntry && !isExtensionPreview && <PlanetCollaborationInvite />}
+                {!isPlayerOnly && !readOnly && !assignmentEntry && !isExtensionPreview &&
+                    <PlanetCollaborationPermissions />}
             </Box>
         );
     }}</MediaQuery>);

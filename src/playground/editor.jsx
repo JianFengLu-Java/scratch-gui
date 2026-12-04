@@ -20,7 +20,10 @@ import React from 'react';
 
 import Interface from './render-interface.jsx';
 import {assignmentEditorProps} from '../lib/planet-assignment-bridge';
+import {createExtensionPreviewProps} from '../lib/planet-extension-preview';
+import {isExtensionPreview} from '../lib/planet-extension-preview-mode';
 import render from './app-target';
 
 const assignmentMode = new URLSearchParams(location.search).get('assignment') === '1';
-render(<Interface {...(assignmentMode ? assignmentEditorProps : {})} />);
+const editorProps = isExtensionPreview ? createExtensionPreviewProps() : (assignmentMode ? assignmentEditorProps : {});
+render(<Interface {...editorProps} />);
