@@ -149,8 +149,13 @@ const base = {
     },
     plugins: [
         new MonacoWebpackPlugin({
-            // JavaScript uses the TypeScript worker.
-            languages: ['javascript', 'typescript'],
+            // Register language modules from the application entry. The plugin's
+            // editor.api injection otherwise creates a cycle with the TypeScript contribution.
+            languages: [],
+            customLanguages: [{
+                label: 'typescript',
+                worker: {id: 'vs/language/typescript/tsWorker', entry: 'vs/language/typescript/ts.worker'}
+            }],
             filename: 'js/monaco/[name].[contenthash].worker.js'
         }),
         new CopyWebpackPlugin({
