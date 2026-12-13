@@ -856,6 +856,9 @@ class MenuBar extends React.Component {
                     </div>
                 )}
                 <WorkspacePlaceholder
+                    vm={this.props.vm}
+                    isShowingProject={this.props.isShowingProject}
+                    projectId={this.props.projectId}
                     returnFocusRef={returnFocusRef}
                     portalTarget={document.body}
                 />

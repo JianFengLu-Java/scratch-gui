@@ -129,11 +129,7 @@ export const loadPlanetProjectChatHistory = async (projectId, before, signal) =>
 
 export const resolvePlanetCollaborationWebSocketUrl = (projectId, ticket) => {
     const origin = new URL(window.location.origin);
-    // Plain HTTP development connects directly to Spring. HTTPS keeps the
-    // same-origin TLS entry, which proxies WebSocket upgrades to the API.
-    if (origin.protocol === 'http:' && ['3000', '5173', '5174'].includes(origin.port)) {
-        origin.port = '8080';
-    }
+    // The site proxies the collaboration upgrade, including on LAN where the API port is private.
     origin.protocol = origin.protocol === 'https:' ? 'wss:' : 'ws:';
     origin.pathname = `${API_CONTEXT_PATH}/ws/projects/${encodeURIComponent(projectId)}/collaboration`;
     origin.search = new URLSearchParams({ticket}).toString();
@@ -278,7 +274,7 @@ export class PlanetYjsCollaboration {
                 }
             }));
             window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSION_EVENT, {
-                detail: message
+                detail: {...message, projectId: this.projectId}
             }));
         } else if (message.type === 'session-replaced') {
             this.replaced = true;
@@ -325,7 +321,9 @@ export class PlanetYjsCollaboration {
         } else if (message.type === 'collaboration-permissions-updated') {
             this.rolePermissionDenied = false;
             this.roleLockGranted = false;
-            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSION_EVENT, {detail: message}));
+            window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSION_EVENT, {
+                detail: {...message, projectId: this.projectId}
+            }));
             this.flushRoleLock();
         } else if (message.type === 'cursor') {
             window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_CURSOR_EVENT, {

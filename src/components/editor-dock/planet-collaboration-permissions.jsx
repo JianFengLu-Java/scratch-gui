@@ -38,25 +38,33 @@ const assignmentMap = rows => (rows || []).reduce((result, assignment) => ({
 export const Avatar = PlanetUserAvatar;
 
 
-const PlanetCollaborationPermissions = ({projectId, targets}) => {
+export const PlanetCollaborationPermissions = ({projectId, targets}) => {
     const [open, setOpen] = React.useState(false);
     const [loading, setLoading] = React.useState(false);
     const [saving, setSaving] = React.useState(false);
-    const [error, setError] = React.useState('');
+    const [loadError, setLoadError] = React.useState('');
+    const [saveError, setSaveError] = React.useState('');
     const [data, setData] = React.useState(null);
-    const [mode, setMode] = React.useState('FREE');
-    const [assignments, setAssignments] = React.useState({});
-    // Legacy ASSIGNED policies contain grants. New policies contain explicit exclusions.
-    const defaultEditable = data && (data.mode === 'FREE' || Array.isArray(data.restrictions));
-    const canEdit = (userId, targetId) => Boolean(defaultEditable) !==
-        (assignments[targetId] || []).includes(userId);
+    const [draft, setDraft] = React.useState({mode: 'FREE', assignments: {}, defaultEditable: false});
     const [selectedUserId, setSelectedUserId] = React.useState('');
-    const available = isPlanetProjectRoute() && collaborationEnabled() && projectId && String(projectId) !== '0';
+    const readRequest = React.useRef(null);
+    const writeRequest = React.useRef(null);
+    const reloadPending = React.useRef(false);
+    const dirty = React.useRef(false);
+    const {mode, assignments, defaultEditable} = draft;
+    const canEdit = (userId, targetId) => defaultEditable !== (assignments[targetId] || []).includes(userId);
 
-    const applyData = React.useCallback(next => {
+    const applyData = React.useCallback((next, saved = false) => {
         setData(next);
-        setMode(next.mode || 'FREE');
-        setAssignments(assignmentMap(next.restrictions || next.assignments));
+        if (saved || !dirty.current || !next.canManage) {
+            dirty.current = false;
+            setDraft({
+                mode: next.mode || 'FREE',
+                assignments: assignmentMap(next.restrictions || next.assignments),
+                // Legacy ASSIGNED policies contain grants. New policies contain explicit exclusions.
+                defaultEditable: next.mode === 'FREE' || Array.isArray(next.restrictions)
+            });
+        }
         setSelectedUserId(previous => {
             const members = next.members || [];
             const viewerUserId = String(next.viewerUserId || '');
@@ -67,18 +75,37 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
         });
     }, []);
 
-    const load = React.useCallback(async () => {
-        if (!available) return;
-        setLoading(true);
-        setError('');
-        try {
-            applyData(await fetchPlanetCollaborationPermissions(projectId));
-        } catch (requestError) {
-            setError(requestError.message || '协作权限加载失败');
-        } finally {
-            setLoading(false);
+    const load = React.useCallback(async function loadPermissions () {
+        if (readRequest.current || writeRequest.current) {
+            reloadPending.current = true;
+            return;
         }
-    }, [applyData, available, projectId]);
+        const request = new AbortController();
+        readRequest.current = request;
+        setLoading(true);
+        try {
+            const result = await fetchPlanetCollaborationPermissions(projectId, request.signal);
+            if (readRequest.current !== request) return;
+            applyData(result);
+            setLoadError('');
+        } catch (requestError) {
+            if (readRequest.current !== request) return;
+            if ([401, 403, 404].includes(requestError.status)) {
+                dirty.current = false;
+                setData(null);
+            }
+            setLoadError(requestError.message || '协作权限加载失败');
+        } finally {
+            if (readRequest.current === request) {
+                readRequest.current = null;
+                setLoading(false);
+                if (reloadPending.current) {
+                    reloadPending.current = false;
+                    loadPermissions();
+                }
+            }
+        }
+    }, [applyData, projectId]);
 
     React.useEffect(() => {
         const api = Object.freeze({
@@ -86,57 +113,97 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
             open: () => setOpen(true),
             toggle: () => setOpen(previous => !previous)
         });
-        const handlePermissionEvent = event => {
-            if (event.detail && event.detail.type === 'collaboration-permissions-updated') load();
-        };
         window.PlanetCollaborationPermissions = api;
-        window.addEventListener(PLANET_COLLABORATION_PERMISSION_EVENT, handlePermissionEvent);
         window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSIONS_READY_EVENT, {detail: api}));
         return () => {
             if (window.PlanetCollaborationPermissions === api) delete window.PlanetCollaborationPermissions;
-            window.removeEventListener(PLANET_COLLABORATION_PERMISSION_EVENT, handlePermissionEvent);
+            if (writeRequest.current) writeRequest.current.abort();
+            writeRequest.current = null;
         };
-    }, [load]);
+    }, []);
 
     React.useEffect(() => {
         window.dispatchEvent(new CustomEvent(PLANET_COLLABORATION_PERMISSIONS_STATE_EVENT, {
             detail: {open}
         }));
-        if (open) load();
-    }, [load, open]);
+    }, [open]);
+
+    React.useEffect(() => {
+        if (!open) return;
+        const handlePermissionEvent = ({detail}) => {
+            if (detail && String(detail.projectId) === String(projectId) &&
+                ['collaboration-permissions-updated', 'session-ready'].includes(detail.type)) load();
+        };
+        window.addEventListener(PLANET_COLLABORATION_PERMISSION_EVENT, handlePermissionEvent);
+        setLoadError('');
+        load();
+        return () => {
+            window.removeEventListener(PLANET_COLLABORATION_PERMISSION_EVENT, handlePermissionEvent);
+            if (readRequest.current) readRequest.current.abort();
+            readRequest.current = null;
+            reloadPending.current = false;
+        };
+    }, [load, open, projectId]);
+
+    const setMode = nextMode => {
+        dirty.current = true;
+        setDraft(previous => ({...previous, mode: nextMode}));
+    };
 
     const setUserTargetPermission = (userId, targetId, enabled) => {
-        setAssignments(previous => {
-            const current = previous[targetId] || [];
+        dirty.current = true;
+        setDraft(previous => {
+            const current = previous.assignments[targetId] || [];
             return {
                 ...previous,
-                [targetId]: enabled !== Boolean(defaultEditable) ? [...new Set([...current, userId])] :
-                    current.filter(value => value !== userId)
+                assignments: {
+                    ...previous.assignments,
+                    [targetId]: enabled === previous.defaultEditable ? current.filter(value => value !== userId) :
+                        [...new Set([...current, userId])]
+                }
             };
         });
     };
 
     const save = async () => {
+        if (writeRequest.current || !data || !data.canManage) return;
+        const request = new AbortController();
+        writeRequest.current = request;
+        if (readRequest.current) {
+            readRequest.current.abort();
+            readRequest.current = null;
+            reloadPending.current = true;
+            setLoading(false);
+        }
         setSaving(true);
-        setError('');
+        setSaveError('');
         try {
             const editors = data.members.filter(member => member.role !== 'OWNER').map(member => String(member.id));
-            const rules = allowed => mode === 'ASSIGNED' ? targets.map(target => ({
+            const rules = allowed => (mode === 'ASSIGNED' ? targets.map(target => ({
                 targetId: target.targetId,
                 targetName: target.targetName,
                 userIds: editors.filter(id => canEdit(id, target.targetId) === allowed)
-            })).filter(target => target.userIds.length) : [];
+            })).filter(target => target.userIds.length) : []);
             // Old servers consume grants. Current servers use restrictions so future roles start open.
             const payload = {mode, assignments: 'restrictions' in data ? [] : rules(true), restrictions: rules(false)};
-            applyData(await savePlanetCollaborationPermissions(projectId, payload));
+            const result = await savePlanetCollaborationPermissions(projectId, payload, request.signal);
+            if (writeRequest.current === request) applyData(result, true);
         } catch (requestError) {
-            setError(requestError.message || '协作权限保存失败');
+            if (writeRequest.current === request) setSaveError(requestError.message || '协作权限保存失败');
         } finally {
-            setSaving(false);
+            if (writeRequest.current === request) {
+                writeRequest.current = null;
+                setSaving(false);
+                if (reloadPending.current) {
+                    reloadPending.current = false;
+                    load();
+                }
+            }
         }
     };
 
-    if (!available || !open) return null;
+    if (!open) return null;
+    const error = saveError || loadError;
     const members = data ? data.members : [];
     const viewerUserId = data && String(data.viewerUserId || '');
     const visibleMembers = data && data.canManage ? members :
@@ -180,7 +247,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                 aria-checked={mode === 'ASSIGNED'}
                                 aria-label="房主分配"
                                 className={styles.modeSwitch}
-                                disabled={!data.canManage}
+                                disabled={!data.canManage || saving}
                                 role="switch"
                                 type="button"
                                 onClick={() => setMode(mode === 'ASSIGNED' ? 'FREE' : 'ASSIGNED')}
@@ -282,7 +349,7 @@ const PlanetCollaborationPermissions = ({projectId, targets}) => {
                                                                                     `编辑${target.targetName}`
                                                                                 }
                                                                                 className={styles.switch}
-                                                                                disabled={!data.canManage ||
+                                                                                disabled={!data.canManage || saving ||
                                                                                     selectedMember.role === 'OWNER'}
                                                                                 role="switch"
                                                                                 type="button"
@@ -343,4 +410,17 @@ const mapStateToProps = state => {
     };
 };
 
-export default connect(mapStateToProps)(PlanetCollaborationPermissions);
+const ProjectCollaborationPermissions = ({projectId, targets}) => {
+    if (!isPlanetProjectRoute() || !collaborationEnabled() || !projectId || String(projectId) === '0') return null;
+    return (
+        <PlanetCollaborationPermissions
+            key={String(projectId)}
+            projectId={String(projectId)}
+            targets={targets}
+        />
+    );
+};
+
+ProjectCollaborationPermissions.propTypes = PlanetCollaborationPermissions.propTypes;
+
+export default connect(mapStateToProps)(ProjectCollaborationPermissions);
