@@ -1,4 +1,5 @@
 import JSZip from '@turbowarp/jszip';
+import {readPublishedStage} from './planet-stage-size';
 import {readPlanetEnvelope, refreshPlanetSession} from './planet-session';
 import {
     fetchPlanetAutosave,
@@ -90,5 +91,7 @@ export const loadPlanetProject = async projectId => {
         revision: 0
     });
     if (!latest || !latest.fileObjectId) return null;
-    return {data: await download(session, latest.fileObjectId)};
+    const data = await download(session, latest.fileObjectId);
+    const stageSize = readPublishedStage(latest.manifest);
+    return stageSize ? {data, stageSize} : {data};
 };

@@ -164,6 +164,11 @@ const ProjectFetcherHOC = function (WrappedComponent) {
                     if (controller.signal.aborted) return;
                     if (projectAsset) {
                         if (projectUrl || previewChannel) reportProjectLoad('parsing');
+                        // Restore the legacy snapshot before deserializing. Options in the
+                        // project itself can still override this size when the VM loads it.
+                        if (projectAsset.stageSize) {
+                            this.props.vm.setStageSize(projectAsset.stageSize.width, projectAsset.stageSize.height);
+                        }
                         this.props.onFetchedProjectData(projectAsset.data, loadingState);
                     } else if (projectUrl || previewChannel) {
                         // Treat failure to load as an error

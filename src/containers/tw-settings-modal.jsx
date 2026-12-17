@@ -5,6 +5,7 @@ import bindAll from 'lodash.bindall';
 import {connect} from 'react-redux';
 import {closeSettingsModal} from '../reducers/modals';
 import SettingsModalComponent from '../components/tw-settings-modal/settings-modal.jsx';
+import {setEditorStageSize} from '../lib/planet-stage-size';
 import {defaultStageSize} from '../reducers/custom-stage-size';
 
 const messages = defineMessages({
@@ -77,10 +78,10 @@ class UsernameModal extends React.Component {
         });
     }
     handleStageWidthChange (value) {
-        this.props.vm.setStageSize(value, this.props.customStageSize.height);
+        setEditorStageSize(this.props.vm, value, this.props.customStageSize.height);
     }
     handleStageHeightChange (value) {
-        this.props.vm.setStageSize(this.props.customStageSize.width, value);
+        setEditorStageSize(this.props.vm, this.props.customStageSize.width, value);
     }
     handleStoreProjectOptions () {
         this.props.vm.storeProjectOptions();
